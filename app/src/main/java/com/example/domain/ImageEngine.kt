@@ -147,6 +147,51 @@ object ImageEngine {
         return applyExifAndCap(raw, orientation, maxDim)
     }
 
+    /**
+     * Fast, memory-safe decoder for spooled CameraX JPEG files when rotationDegrees is already known.
+     * Avoids redundant EXIF parsing and prevents OOM on high-megapixel camera sensors.
+     */
+    fun decodeSpoolJpeg(
+        file: File,
+        rotationDegrees: Int,
+        isFront: Boolean,
+        maxDim: Int = 1600
+    ): Bitmap? {
+        if (!file.exists() || file.length() == 0L) return null
+        return runCatching {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(file.absolutePath, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+
+            val sample = computeInSampleSize(bounds.outWidth, bounds.outHeight, maxDim)
+            val raw = BitmapFactory.decodeFile(
+                file.absolutePath,
+                BitmapFactory.Options().apply {
+                    inSampleSize = sample
+                    inPreferredConfig = Bitmap.Config.ARGB_8888
+                }
+            ) ?: return null
+
+            val matrix = Matrix()
+            if (rotationDegrees != 0) matrix.postRotate(rotationDegrees.toFloat())
+            if (isFront) matrix.postScale(-1f, 1f)
+            val rotated = if (!matrix.isIdentity) {
+                Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height, matrix, true).also {
+                    if (it !== raw) raw.recycle()
+                }
+            } else raw
+
+            val longest = max(rotated.width, rotated.height)
+            if (longest <= maxDim) return rotated
+            val scale = maxDim.toFloat() / longest.toFloat()
+            val dw = (rotated.width * scale).roundToInt().coerceAtLeast(1)
+            val dh = (rotated.height * scale).roundToInt().coerceAtLeast(1)
+            Bitmap.createScaledBitmap(rotated, dw, dh, true).also {
+                if (it !== rotated) rotated.recycle()
+            }
+        }.getOrNull()
+    }
+
     private fun computeInSampleSize(w: Int, h: Int, maxDim: Int): Int {
         var sample = 1
         val largest = max(w, h)

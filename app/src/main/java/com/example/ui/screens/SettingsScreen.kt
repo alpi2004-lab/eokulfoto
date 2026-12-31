@@ -292,8 +292,14 @@ fun SettingsScreen(
                             onCheckedChange = { on -> onUpdateRules { it.copy(includeMissingCsv = on) } }
                         )
                         ToggleRow(
+                            title = "Ultra hızlı seri çekim (arka plan kayıt)",
+                            subtitle = "Çekim anında öğrenciyi kaydedip beklemeden sıradakine geçer. Kapatırsanız her çekimde önizleme açılır.",
+                            checked = rules.burstMode,
+                            onCheckedChange = { on -> onUpdateRules { it.copy(burstMode = on) } }
+                        )
+                        ToggleRow(
                             title = "Seri çekimde otomatik ilerle",
-                            subtitle = "Onayladığınızda otomatik olarak bir sonraki eksik öğrenciye geçer.",
+                            subtitle = "Çekimden sonra otomatik olarak bir sonraki eksik öğrenciye geçer.",
                             checked = rules.serialAdvance,
                             onCheckedChange = { on -> onUpdateRules { it.copy(serialAdvance = on) } }
                         )

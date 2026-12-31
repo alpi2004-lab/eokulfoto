@@ -8,6 +8,20 @@ class PhotoStorage(context: Context) {
     private val originalsDir = File(context.filesDir, "originals").apply { mkdirs() }
     val exportsDir = File(context.cacheDir, "exports").apply { mkdirs() }
     val backupsDir = File(context.filesDir, "backups").apply { mkdirs() }
+    val spoolDir = File(context.cacheDir, "capture_spool").apply { mkdirs() }
+
+    fun createSpoolFile(jobId: String): File {
+        spoolDir.mkdirs()
+        return File(spoolDir, "$jobId.jpg")
+    }
+
+    fun cleanOrphanedSpoolFiles() {
+        spoolDir.listFiles()?.forEach { file ->
+            if (file.isFile && file.extension.equals("jpg", ignoreCase = true)) {
+                file.delete()
+            }
+        }
+    }
 
     fun photoFile(studentId: String): File = File(photosDir, "$studentId.jpg")
     fun originalFile(studentId: String): File = File(originalsDir, "$studentId.jpg")
@@ -84,6 +98,7 @@ class PhotoStorage(context: Context) {
         photosDir.listFiles()?.forEach { it.delete() }
         originalsDir.listFiles()?.forEach { it.delete() }
         backupsDir.listFiles()?.forEach { it.delete() }
+        cleanOrphanedSpoolFiles()
         cleanExportCache()
     }
 }

@@ -565,6 +565,7 @@ object ExportEngine {
                 put("bg", rules.defaultBg.key)
                 put("autoBackup", rules.autoBackup)
                 put("serialAdvance", rules.serialAdvance)
+                put("burstMode", rules.burstMode)
             }
 
             val meta = JSONObject().apply {
@@ -701,7 +702,8 @@ object ExportEngine {
                     defaultPortrait = ro.optInt("port", 0).coerceIn(0, 100),
                     defaultBg = BgMode.fromKey(ro.optString("bg", "none")),
                     autoBackup = ro.optBoolean("autoBackup", true),
-                    serialAdvance = ro.optBoolean("serialAdvance", true)
+                    serialAdvance = ro.optBoolean("serialAdvance", true),
+                    burstMode = ro.optBoolean("burstMode", true)
                 )
             }
 

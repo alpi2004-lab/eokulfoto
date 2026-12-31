@@ -277,11 +277,28 @@ fun OkulFotoApp(viewModel: OkulFotoViewModel) {
                     if (cls == null) {
                         LaunchedEffect(Unit) { navController.popBackStack() }
                     } else {
+                        val queueState by viewModel.captureQueueState.collectAsStateWithLifecycle()
+                        LaunchedEffect(Unit) { viewModel.warmUpCamera() }
                         CaptureScreen(
                             uiState = uiState,
+                            queueState = queueState,
                             cls = cls,
                             targetStudent = sid?.let { uiState.studentById(it) },
                             onBack = { navController.popBackStack() },
+                            onCreateSpoolFile = { viewModel.photoStorage.createSpoolFile(java.util.UUID.randomUUID().toString()) },
+                            onBurstCaptureSpool = { student, spoolFile, rotDeg, isFront, allowOverwrite ->
+                                viewModel.enqueueBurstCapture(
+                                    classId = cid,
+                                    student = student,
+                                    spoolFile = spoolFile,
+                                    rotationDegrees = rotDeg,
+                                    isFront = isFront,
+                                    allowOverwrite = allowOverwrite
+                                )
+                            },
+                            onRetryFailed = { jobId -> viewModel.retryFailedCapture(jobId) },
+                            onRetryAllFailed = { viewModel.retryAllFailedCaptures() },
+                            onDismissFailed = { jobId -> viewModel.dismissFailedCapture(jobId) },
                             onCapturedBitmap = { bmp, autoSave, activeSid ->
                                 viewModel.openEditorFromBitmap(
                                     bitmap = bmp,
@@ -309,6 +326,7 @@ fun OkulFotoApp(viewModel: OkulFotoViewModel) {
                             },
                             onFlipCamera = { viewModel.updateRules { it.copy(useFrontCamera = !it.useFrontCamera) } },
                             onToggleAutoShoot = { viewModel.updateRules { it.copy(autoShoot = !it.autoShoot) } },
+                            onToggleBurstMode = { viewModel.updateRules { it.copy(burstMode = !it.burstMode) } },
                             onSelectPreset = { preset -> viewModel.applyPreset(preset) }
                         )
                     }

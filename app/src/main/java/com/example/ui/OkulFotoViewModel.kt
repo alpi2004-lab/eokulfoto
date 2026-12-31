@@ -21,6 +21,10 @@ import com.example.data.PinState
 import com.example.data.SettingsStore
 import com.example.data.ShootingLogEntity
 import com.example.data.StudentEntity
+import com.example.domain.CaptureQueueJob
+import com.example.domain.CaptureQueueOutcome
+import com.example.domain.CaptureQueueState
+import com.example.domain.CaptureSaveQueue
 import com.example.domain.ExcelEngine
 import com.example.domain.ExcelImportPreview
 import com.example.domain.ExportEngine
@@ -193,10 +197,19 @@ class OkulFotoViewModel(application: Application) : AndroidViewModel(application
     private var autoBackupJob: Job? = null
     private var backgroundedAtMillis: Long = 0L
     private var initializedLock = false
+    private val checkCache = HashMap<String, Pair<String, PhotoCheckResult>>()
+
+    val captureQueue: CaptureSaveQueue = CaptureSaveQueue(
+        scope = viewModelScope,
+        processor = ::processCaptureJob,
+        onQueueDrained = { triggerAutoBackupIfEnabled(debounceMs = 12_000L) }
+    )
+    val captureQueueState: StateFlow<CaptureQueueState> = captureQueue.state
 
     init {
         viewModelScope.launch(Dispatchers.IO) {
             photoStorage.cleanExportCache()
+            photoStorage.cleanOrphanedSpoolFiles()
         }
 
         viewModelScope.launch {
@@ -265,13 +278,27 @@ class OkulFotoViewModel(application: Application) : AndroidViewModel(application
         rules: AppRules
     ): Map<String, PhotoCheckResult> {
         val dupCounts = students.groupBy { "${it.classId}|${it.studentNo.lowercase(TurkishLocale.TR)}" }
+        val rulesSig = "${rules.width}x${rules.height}:${rules.minKB}-${rules.maxKB}:${rules.numericNo}"
+        val activeIds = HashSet<String>(students.size)
         val result = mutableMapOf<String, PhotoCheckResult>()
         for (s in students) {
             if (!s.hasPhoto) continue
+            activeIds.add(s.id)
             val isDup = (dupCounts["${s.classId}|${s.studentNo.lowercase(TurkishLocale.TR)}"]?.size ?: 0) > 1
-            val file = photoStorage.photoFile(s.id)
-            val check = validatePhotoFile(s, file, rules, duplicateNoExists = isDup)
+            val sig = "${s.photoTimestamp}|${s.photoSizeBytes}|${s.photoWidth}x${s.photoHeight}|${s.flagsCsv}|${s.studentNo}|$isDup|$rulesSig"
+            val cached = synchronized(checkCache) { checkCache[s.id] }
+            val check = if (cached != null && cached.first == sig) {
+                cached.second
+            } else {
+                val file = photoStorage.photoFile(s.id)
+                validatePhotoFile(s, file, rules, duplicateNoExists = isDup)?.also { fresh ->
+                    synchronized(checkCache) { checkCache[s.id] = sig to fresh }
+                }
+            }
             if (check != null) result[s.id] = check
+        }
+        synchronized(checkCache) {
+            checkCache.keys.retainAll(activeIds)
         }
         return result
     }
@@ -766,6 +793,182 @@ class OkulFotoViewModel(application: Application) : AndroidViewModel(application
     }
 
     /**
+     * Pre-warms CameraX ProcessCameraProvider asynchronously when camera permission is granted
+     * so entering CaptureScreen is near-instant.
+     */
+    fun warmUpCamera() {
+        val ctx = getApplication<Application>()
+        if (androidx.core.content.ContextCompat.checkSelfPermission(
+                ctx,
+                android.Manifest.permission.CAMERA
+            ) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) return
+        runCatching {
+            androidx.camera.lifecycle.ProcessCameraProvider.getInstance(ctx)
+        }
+    }
+
+    /**
+     * Enqueues a spooled raw JPEG directly into the sequential FIFO background save queue.
+     * Returns false if the same student already has a capture actively queued/processing.
+     */
+    fun enqueueBurstCapture(
+        classId: String,
+        student: StudentEntity,
+        spoolFile: File,
+        rotationDegrees: Int,
+        isFront: Boolean,
+        allowOverwrite: Boolean
+    ): Boolean {
+        val job = CaptureQueueJob(
+            classId = classId,
+            studentId = student.id,
+            studentNo = student.studentNo,
+            studentName = student.fullName,
+            spoolFile = spoolFile,
+            rotationDegrees = rotationDegrees,
+            isFront = isFront,
+            capturedAtMillis = System.currentTimeMillis(),
+            rulesSnapshot = _uiState.value.rules,
+            allowOverwrite = allowOverwrite
+        )
+        val ok = captureQueue.enqueue(job)
+        if (!ok) {
+            emitToast("No ${student.studentNo} için kayıt devam ediyor")
+        }
+        return ok
+    }
+
+    fun retryFailedCapture(jobId: String) {
+        if (!captureQueue.retryFailed(jobId)) {
+            emitToast("Yeniden denenecek dosya bulunamadı")
+        }
+    }
+
+    fun retryAllFailedCaptures() {
+        val n = captureQueue.retryAllFailed()
+        if (n > 0) emitToast("$n fotoğraf tekrar kuyruğa alındı")
+    }
+
+    fun dismissFailedCapture(jobId: String) {
+        captureQueue.dismissFailed(jobId)
+    }
+
+    private suspend fun processCaptureJob(job: CaptureQueueJob): CaptureQueueOutcome {
+        val target = repository.getStudentById(job.studentId)
+            ?: return CaptureQueueOutcome(
+                success = false,
+                studentNo = job.studentNo,
+                errorMessage = "Öğrenci kaydı bulunamadı"
+            )
+        if (target.hasPhoto && !job.allowOverwrite) {
+            return CaptureQueueOutcome(
+                success = false,
+                studentNo = target.studentNo,
+                skippedDuplicate = true
+            )
+        }
+        val bitmap = ImageEngine.decodeSpoolJpeg(
+            file = job.spoolFile,
+            rotationDegrees = job.rotationDegrees,
+            isFront = job.isFront,
+            maxDim = 1600
+        ) ?: return CaptureQueueOutcome(
+            success = false,
+            studentNo = target.studentNo,
+            errorMessage = "Çekilen fotoğraf okunamadı"
+        )
+        return try {
+            val saved = persistProcessedCapture(
+                bitmap = bitmap,
+                target = target,
+                classId = job.classId,
+                rules = job.rulesSnapshot,
+                timestamp = job.capturedAtMillis,
+                actionNote = "Seri çekim"
+            )
+            _uiState.update { prev ->
+                prev.copy(lastUsedNoByClass = prev.lastUsedNoByClass + (job.classId to saved.first.studentNo))
+            }
+            CaptureQueueOutcome(
+                success = true,
+                studentNo = saved.first.studentNo,
+                status = saved.first.lastStatus,
+                sizeBytes = saved.second
+            )
+        } finally {
+            if (!bitmap.isRecycled) bitmap.recycle()
+        }
+    }
+
+    private suspend fun persistProcessedCapture(
+        bitmap: Bitmap,
+        target: StudentEntity,
+        classId: String,
+        rules: AppRules,
+        timestamp: Long,
+        actionNote: String
+    ): Pair<StudentEntity, Long> {
+        val (analysis, processed) = withContext(Dispatchers.Default) {
+            val a = ImageEngine.analyzeAndPrepare(bitmap, rules)
+            val p = ImageEngine.renderFinalAndEncode(
+                src = bitmap,
+                params = a.initialParams,
+                rules = rules,
+                existingFlags = a.flags
+            )
+            a to p
+        }
+        return try {
+            val isRetake = target.hasPhoto
+            photoStorage.writePhoto(target.id, processed.jpegBytes)
+            val hasOrig = if (rules.keepOriginal) {
+                photoStorage.writeOriginal(target.id, ImageEngine.saveOriginalBytes(bitmap))
+                true
+            } else target.hasOriginal
+            val statusStr = if (processed.flags.isEmpty()) "OK" else "BAD"
+            val updated = target.copy(
+                hasPhoto = true,
+                hasOriginal = hasOrig,
+                photoTimestamp = timestamp,
+                photoWidth = processed.bitmap.width,
+                photoHeight = processed.bitmap.height,
+                photoSizeBytes = processed.jpegBytes.size.toLong(),
+                flagsCsv = processed.flags.joinToString("|"),
+                editParamsJson = if (hasOrig) analysis.initialParams.toJson() else null,
+                retakeCount = target.retakeCount + if (isRetake) 1 else 0,
+                lastStatus = statusStr
+            )
+            repository.saveStudent(updated)
+            repository.recordHistory(
+                PhotoHistoryEntity(
+                    id = UUID.randomUUID().toString(),
+                    studentId = updated.id,
+                    timestamp = timestamp,
+                    action = if (isRetake) "Yeniden çekim" else "İlk çekim",
+                    width = processed.bitmap.width,
+                    height = processed.bitmap.height,
+                    sizeBytes = processed.jpegBytes.size.toLong(),
+                    note = if (processed.flags.isNotEmpty()) processed.flags.joinToString(", ") else actionNote
+                )
+            )
+            repository.recordShootingLog(
+                ShootingLogEntity(
+                    id = UUID.randomUUID().toString(),
+                    dateKey = localDateFileStamp(timestamp),
+                    timestamp = timestamp,
+                    studentId = updated.id,
+                    classId = classId,
+                    isRetake = isRetake
+                )
+            )
+            updated to processed.jpegBytes.size.toLong()
+        } finally {
+            if (!processed.bitmap.isRecycled) processed.bitmap.recycle()
+        }
+    }
+
+    /**
      * Direct save from CaptureScreen instant post-capture preview (skips full editor round-trip).
      */
     fun saveDirectFromCapture(
@@ -777,73 +980,27 @@ class OkulFotoViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             _uiState.update { it.copy(busyMessage = "Fotoğraf işleniyor ve kaydediliyor…") }
             val rules = _uiState.value.rules
-            val savedResult = withContext(Dispatchers.Default) {
-                val analysis = ImageEngine.analyzeAndPrepare(bitmap, rules)
-                val processed = ImageEngine.renderFinalAndEncode(
-                    src = bitmap,
-                    params = analysis.initialParams,
-                    rules = rules,
-                    existingFlags = analysis.flags
-                )
-                Triple(analysis, processed, rules)
-            }
-            val (analysis, processed, usedRules) = savedResult
             val now = System.currentTimeMillis()
-            val savedStudent = withContext(Dispatchers.IO) {
+            val savedPair = withContext(Dispatchers.IO) {
                 val target = repository.getStudentById(studentId) ?: return@withContext null
-                val isRetake = target.hasPhoto
-                photoStorage.writePhoto(target.id, processed.jpegBytes)
-                val hasOrig = if (usedRules.keepOriginal) {
-                    photoStorage.writeOriginal(target.id, ImageEngine.saveOriginalBytes(bitmap))
-                    true
-                } else target.hasOriginal
-                val statusStr = if (processed.flags.isEmpty()) "OK" else "BAD"
-                val updated = target.copy(
-                    hasPhoto = true,
-                    hasOriginal = hasOrig,
-                    photoTimestamp = now,
-                    photoWidth = processed.bitmap.width,
-                    photoHeight = processed.bitmap.height,
-                    photoSizeBytes = processed.jpegBytes.size.toLong(),
-                    flagsCsv = processed.flags.joinToString("|"),
-                    editParamsJson = if (hasOrig) analysis.initialParams.toJson() else null,
-                    retakeCount = target.retakeCount + if (isRetake) 1 else 0,
-                    lastStatus = statusStr
+                persistProcessedCapture(
+                    bitmap = bitmap,
+                    target = target,
+                    classId = classId,
+                    rules = rules,
+                    timestamp = now,
+                    actionNote = "Hızlı onay"
                 )
-                repository.saveStudent(updated)
-                repository.recordHistory(
-                    PhotoHistoryEntity(
-                        id = UUID.randomUUID().toString(),
-                        studentId = updated.id,
-                        timestamp = now,
-                        action = if (isRetake) "Yeniden çekim" else "İlk çekim",
-                        width = processed.bitmap.width,
-                        height = processed.bitmap.height,
-                        sizeBytes = processed.jpegBytes.size.toLong(),
-                        note = if (processed.flags.isNotEmpty()) processed.flags.joinToString(", ") else "Hızlı onay"
-                    )
-                )
-                repository.recordShootingLog(
-                    ShootingLogEntity(
-                        id = UUID.randomUUID().toString(),
-                        dateKey = localDateFileStamp(now),
-                        timestamp = now,
-                        studentId = updated.id,
-                        classId = classId,
-                        isRetake = isRetake
-                    )
-                )
-                updated
             }
-            processed.bitmap.recycle()
+            val savedStudent = savedPair?.first
             _uiState.update {
                 val updatedMap = if (savedStudent != null) {
                     it.lastUsedNoByClass + (classId to savedStudent.studentNo)
                 } else it.lastUsedNoByClass
                 it.copy(busyMessage = null, lastUsedNoByClass = updatedMap)
             }
-            if (savedStudent != null) {
-                val kbText = String.format(TurkishLocale.TR, "%.1f", processed.jpegBytes.size / 1024.0)
+            if (savedStudent != null && savedPair != null) {
+                val kbText = String.format(TurkishLocale.TR, "%.1f", savedPair.second / 1024.0)
                 emitToast("No ${savedStudent.studentNo} kaydedildi · $kbText KB")
                 triggerAutoBackupIfEnabled()
             } else {
@@ -1630,11 +1787,12 @@ class OkulFotoViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun triggerAutoBackupIfEnabled() {
+    fun triggerAutoBackupIfEnabled(debounceMs: Long = 2500L) {
         if (!_uiState.value.rules.autoBackup || _uiState.value.classes.isEmpty()) return
         autoBackupJob?.cancel()
         autoBackupJob = viewModelScope.launch(Dispatchers.IO) {
-            delay(2500L)
+            delay(debounceMs)
+            if (!captureQueue.state.value.isIdle) return@launch
             runCatching {
                 val classes = repository.getAllClasses()
                 val students = repository.getAllStudents()
@@ -1715,6 +1873,7 @@ class OkulFotoViewModel(application: Application) : AndroidViewModel(application
 
     override fun onCleared() {
         super.onCleared()
+        captureQueue.close()
         _editor.value?.sourceBitmap?.recycle()
         _importSession.value?.currentBitmap?.recycle()
     }

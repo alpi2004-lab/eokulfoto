@@ -58,7 +58,8 @@ data class AppRules(
     val defaultPortrait: Int = 0,
     val defaultBg: BgMode = BgMode.NONE,
     val autoBackup: Boolean = true,
-    val serialAdvance: Boolean = true
+    val serialAdvance: Boolean = true,
+    val burstMode: Boolean = true
 ) {
     val aspectRatio: Float
         get() = if (height > 0) width.toFloat() / height.toFloat() else 133f / 171f

@@ -37,6 +37,7 @@ class SettingsStore(private val context: Context) {
         val DEFAULT_BG = stringPreferencesKey("rule_default_bg")
         val AUTO_BACKUP = booleanPreferencesKey("rule_auto_backup")
         val SERIAL_ADVANCE = booleanPreferencesKey("rule_serial_advance")
+        val BURST_MODE = booleanPreferencesKey("rule_burst_mode")
 
         val SEEN_GUIDE = booleanPreferencesKey("seen_guide")
         val LAST_BACKUP = longPreferencesKey("last_backup")
@@ -71,7 +72,8 @@ class SettingsStore(private val context: Context) {
             defaultPortrait = (p[Keys.DEFAULT_PORT] ?: 0).coerceIn(0, 100),
             defaultBg = BgMode.fromKey(p[Keys.DEFAULT_BG]),
             autoBackup = p[Keys.AUTO_BACKUP] ?: true,
-            serialAdvance = p[Keys.SERIAL_ADVANCE] ?: true
+            serialAdvance = p[Keys.SERIAL_ADVANCE] ?: true,
+            burstMode = p[Keys.BURST_MODE] ?: true
         )
     }
 
@@ -121,6 +123,7 @@ class SettingsStore(private val context: Context) {
             p[Keys.DEFAULT_BG] = rules.defaultBg.key
             p[Keys.AUTO_BACKUP] = rules.autoBackup
             p[Keys.SERIAL_ADVANCE] = rules.serialAdvance
+            p[Keys.BURST_MODE] = rules.burstMode
         }
     }
 

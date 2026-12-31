@@ -3,9 +3,8 @@ package com.example.ui.screens
 import android.Manifest
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.graphics.Matrix
 import android.graphics.RectF
+import android.net.Uri
 import android.view.Surface
 import android.view.WindowManager
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -25,21 +24,21 @@ import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -47,20 +46,24 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Cameraswitch
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Crop
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.FlashOff
 import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material.icons.filled.PhotoLibrary
@@ -70,12 +73,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.style.TextOverflow
-import com.example.data.PhotoStatus
-import com.example.ui.components.StatusBadge
-import com.example.ui.theme.JetBrainsMono
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -85,6 +82,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -103,47 +101,56 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.PathFillType
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.R
-import com.example.data.AppRules
 import com.example.data.ClassEntity
 import com.example.data.PhotoPreset
+import com.example.data.PhotoStatus
 import com.example.data.StudentEntity
+import com.example.domain.CaptureQueueState
+import com.example.domain.ImageEngine
 import com.example.domain.TurkishLocale
 import com.example.domain.computeClassProgress
-import com.example.domain.formatStatSummary
 import com.example.ui.MainUiState
 import com.example.ui.components.ProgressStrip
+import com.example.ui.theme.JetBrainsMono
 import com.example.ui.theme.OkulFotoThemeTokens
 import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.face.Face
 import com.google.mlkit.vision.face.FaceDetection
 import com.google.mlkit.vision.face.FaceDetectorOptions
-import java.io.ByteArrayOutputStream
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import java.io.File
+import java.io.FileOutputStream
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.max
-import kotlin.math.min
 
 private data class LiveGuideState(
     val message: String = "Yüz aranıyor…",
@@ -155,18 +162,26 @@ private data class LiveGuideState(
 @Composable
 fun CaptureScreen(
     uiState: MainUiState,
+    queueState: CaptureQueueState,
     cls: ClassEntity,
     targetStudent: StudentEntity?,
     onBack: () -> Unit,
+    onCreateSpoolFile: () -> File,
+    onBurstCaptureSpool: (StudentEntity, File, Int, Boolean, Boolean) -> Boolean,
+    onRetryFailed: (String) -> Unit,
+    onRetryAllFailed: () -> Unit,
+    onDismissFailed: (String) -> Unit,
     onCapturedBitmap: (Bitmap, Boolean, String?) -> Unit,
     onQuickSaveBitmap: (Bitmap, String, (StudentEntity?) -> Unit) -> Unit,
-    onPickedUri: (android.net.Uri, String?) -> Unit,
+    onPickedUri: (Uri, String?) -> Unit,
     onFlipCamera: () -> Unit,
     onToggleAutoShoot: () -> Unit,
+    onToggleBurstMode: () -> Unit,
     onSelectPreset: (PhotoPreset) -> Unit
 ) {
     val context = LocalContext.current
     val localView = LocalView.current
+    val haptic = LocalHapticFeedback.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val coroutineScope = rememberCoroutineScope()
     val rules = uiState.rules
@@ -185,15 +200,43 @@ fun CaptureScreen(
     }
 
     val classStudents = remember(uiState.students, cls.id) { uiState.studentsFor(cls.id) }
-    var activeStudentId by remember(targetStudent?.id) { mutableStateOf(targetStudent?.id) }
+
+    // Default to targetStudent, or first missing student when entering burst capture directly.
+    var activeStudentId by remember(cls.id, targetStudent?.id) {
+        mutableStateOf(
+            targetStudent?.id
+                ?: if (rules.burstMode) {
+                    classStudents.firstOrNull { uiState.statusOf(it) == PhotoStatus.MISSING }?.id
+                } else null
+        )
+    }
     val activeStudent = remember(classStudents, activeStudentId) {
         classStudents.firstOrNull { it.id == activeStudentId }
     }
     val activeIndex = remember(classStudents, activeStudent?.id) {
         classStudents.indexOfFirst { it.id == activeStudent?.id }
     }
+
+    // Preview next student in line so the photographer can call them up immediately.
+    val nextStudent = remember(classStudents, activeStudent?.id, queueState.inFlightStudentIds, uiState.checks) {
+        if (classStudents.isEmpty()) null
+        else {
+            val idx = classStudents.indexOfFirst { it.id == activeStudent?.id }
+            val rotated = if (idx >= 0) classStudents.drop(idx + 1) + classStudents.take(idx) else classStudents
+            rotated.firstOrNull {
+                uiState.statusOf(it) == PhotoStatus.MISSING && it.id !in queueState.inFlightStudentIds
+            } ?: rotated.firstOrNull { it.id != activeStudent?.id }
+        }
+    }
+
     var pendingCaptureBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var showStudentPicker by remember { mutableStateOf(false) }
+    var showExposureSlider by remember { mutableStateOf(false) }
+    var pendingOverwriteStudentId by remember { mutableStateOf<String?>(null) }
+    var confirmBadgeText by remember { mutableStateOf<String?>(null) }
+    var captureErrorText by remember { mutableStateOf<String?>(null) }
+    var cameraBindError by remember { mutableStateOf<String?>(null) }
+    var effectiveFrontCamera by remember { mutableStateOf(rules.useFrontCamera) }
 
     val photoPickerLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.PickVisualMedia()
@@ -207,7 +250,27 @@ fun CaptureScreen(
         }
     }
 
-    // Keep screen awake during camera capture
+    // Auto-clear overwrite confirmation and transient status indicators.
+    LaunchedEffect(pendingOverwriteStudentId) {
+        if (pendingOverwriteStudentId != null) {
+            delay(3200L)
+            pendingOverwriteStudentId = null
+        }
+    }
+    LaunchedEffect(confirmBadgeText) {
+        if (confirmBadgeText != null) {
+            delay(1300L)
+            confirmBadgeText = null
+        }
+    }
+    LaunchedEffect(captureErrorText) {
+        if (captureErrorText != null) {
+            delay(2500L)
+            captureErrorText = null
+        }
+    }
+
+    // Keep screen awake during continuous photo sessions.
     DisposableEffect(context) {
         val window = (context as? android.app.Activity)?.window
         window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -225,8 +288,7 @@ fun CaptureScreen(
     var exposureStep by remember { mutableFloatStateOf(0.5f) }
     var showPresetsSheet by remember { mutableStateOf(false) }
     var showShutterBlink by remember { mutableStateOf(false) }
-    var isTakingPhoto by remember { mutableStateOf(false) }
-    var captureErrorText by remember { mutableStateOf<String?>(null) }
+    var isShutterBusy by remember { mutableStateOf(false) }
     var focusRingNorm by remember { mutableStateOf<Offset?>(null) }
     var liveGuide by remember { mutableStateOf(LiveGuideState()) }
     var stableCount by remember { mutableIntStateOf(0) }
@@ -243,12 +305,6 @@ fun CaptureScreen(
                 .setMinFaceSize(0.18f)
                 .build()
         )
-    }
-    LaunchedEffect(captureErrorText) {
-        if (captureErrorText != null) {
-            delay(2500L)
-            captureErrorText = null
-        }
     }
     DisposableEffect(Unit) {
         onDispose {
@@ -267,55 +323,147 @@ fun CaptureScreen(
         }
     }
 
-    fun advanceToNextStudent(afterId: String?) {
+    fun advanceToNextStudent(afterId: String?, extraExcludeIds: Set<String> = emptySet()) {
         if (classStudents.isEmpty()) return
+        val excluded = queueState.inFlightStudentIds + extraExcludeIds
         val idx = classStudents.indexOfFirst { it.id == afterId }
         val rotated = if (idx >= 0) classStudents.drop(idx + 1) + classStudents.take(idx) else classStudents
-        val nextMissing = rotated.firstOrNull { uiState.statusOf(it) == PhotoStatus.MISSING }
-        val nextFallback = if (idx >= 0 && idx + 1 < classStudents.size) classStudents[idx + 1] else classStudents.firstOrNull()
-        activeStudentId = (nextMissing ?: nextFallback)?.id
+        val nextMissing = rotated.firstOrNull {
+            uiState.statusOf(it) == PhotoStatus.MISSING && it.id !in excluded
+        }
+        val nextAny = rotated.firstOrNull { it.id != afterId && it.id !in excluded }
+        if (nextMissing != null) {
+            activeStudentId = nextMissing.id
+        } else if (nextAny != null) {
+            activeStudentId = nextAny.id
+        }
     }
 
     fun triggerCapture(isAuto: Boolean) {
         val cap = imageCapture ?: return
         if (pendingCaptureBitmap != null) return
+
+        val studentForShot = activeStudent
+        val useBurstNow = rules.burstMode && studentForShot != null
+
+        // Duplicate / accidental overwrite guard in rapid burst mode.
+        var allowOverwrite = false
+        if (useBurstNow && studentForShot != null) {
+            if (studentForShot.id in queueState.inFlightStudentIds) {
+                captureErrorText = "No ${studentForShot.studentNo} kaydediliyor…"
+                return
+            }
+            if (studentForShot.hasPhoto) {
+                if (pendingOverwriteStudentId == studentForShot.id) {
+                    allowOverwrite = true
+                    pendingOverwriteStudentId = null
+                } else {
+                    pendingOverwriteStudentId = studentForShot.id
+                    captureErrorText = "Mevcut foto var · Üzerine yazmak için tekrar dokunun"
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    return
+                }
+            }
+        }
+
         if (!isCapturingFlag.compareAndSet(false, true)) return
-        isTakingPhoto = true
+        isShutterBusy = true
         captureErrorText = null
-        // Brief dark shutter pulse (90ms) — never blocks the viewfinder with a stuck white screen
+        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+
+        // Short 80ms subtle dark shutter pulse — never blocks or blinds the viewfinder.
         coroutineScope.launch {
             showShutterBlink = true
-            delay(90L)
+            delay(80L)
             showShutterBlink = false
         }
+
         val mainExecutor = ContextCompat.getMainExecutor(context)
-        val targetIsFront = rules.useFrontCamera
-        val targetStudentId = activeStudent?.id
+        val shotIsFront = effectiveFrontCamera
+        val shotStudent = studentForShot
+        val shotAllowOverwrite = allowOverwrite
+        val shotBurst = useBurstNow
+        val shotAuto = isAuto
+
         cap.takePicture(
             captureExecutor,
             object : ImageCapture.OnImageCapturedCallback() {
                 override fun onCaptureSuccess(image: ImageProxy) {
-                    val bmp = try {
-                        imageProxyToBitmap(image, isFront = targetIsFront, maxDim = 1600)
-                    } finally {
-                        image.close()
-                    }
-                    mainExecutor.execute {
-                        if (isDisposedFlag.get()) {
-                            bmp?.let { if (!it.isRecycled) it.recycle() }
+                    val rotDeg = image.imageInfo.rotationDegrees
+                    val spoolFile = runCatching {
+                        val file = onCreateSpoolFile()
+                        writeImageProxyJpeg(image, file)
+                        file
+                    }.getOrNull()
+                    // Release camera frame buffer IMMEDIATELY so next capture can fire right away.
+                    image.close()
+
+                    if (spoolFile == null || !spoolFile.exists() || spoolFile.length() == 0L) {
+                        spoolFile?.delete()
+                        mainExecutor.execute {
                             isCapturingFlag.set(false)
-                            return@execute
-                        }
-                        isCapturingFlag.set(false)
-                        isTakingPhoto = false
-                        if (bmp != null) {
-                            if (targetStudentId != null) {
-                                pendingCaptureBitmap = bmp
-                            } else {
-                                onCapturedBitmap(bmp, isAuto || rules.quickSave, null)
+                            if (!isDisposedFlag.get()) {
+                                isShutterBusy = false
+                                captureErrorText = "Görüntü alınamadı, tekrar deneyin"
                             }
-                        } else {
-                            captureErrorText = "Fotoğraf işlenemedi, tekrar deneyin"
+                        }
+                        return
+                    }
+
+                    if (shotBurst && shotStudent != null) {
+                        mainExecutor.execute {
+                            // Unlock camera shutter immediately; disk processing runs strictly off-thread.
+                            isCapturingFlag.set(false)
+                            if (isDisposedFlag.get()) {
+                                spoolFile.delete()
+                                return@execute
+                            }
+                            isShutterBusy = false
+                            val queued = onBurstCaptureSpool(
+                                shotStudent,
+                                spoolFile,
+                                rotDeg,
+                                shotIsFront,
+                                shotAllowOverwrite
+                            )
+                            if (queued) {
+                                confirmBadgeText = "No ${shotStudent.studentNo}"
+                                if (rules.serialAdvance) {
+                                    advanceToNextStudent(
+                                        afterId = shotStudent.id,
+                                        extraExcludeIds = setOf(shotStudent.id)
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        // Preview / Editor path: decode off-thread using shared ImageEngine helper.
+                        val bmp = try {
+                            ImageEngine.decodeSpoolJpeg(
+                                file = spoolFile,
+                                rotationDegrees = rotDeg,
+                                isFront = shotIsFront,
+                                maxDim = 1600
+                            )
+                        } finally {
+                            spoolFile.delete()
+                        }
+                        mainExecutor.execute {
+                            isCapturingFlag.set(false)
+                            if (isDisposedFlag.get()) {
+                                bmp?.let { if (!it.isRecycled) it.recycle() }
+                                return@execute
+                            }
+                            isShutterBusy = false
+                            if (bmp != null) {
+                                if (shotStudent != null) {
+                                    pendingCaptureBitmap = bmp
+                                } else {
+                                    onCapturedBitmap(bmp, shotAuto || rules.quickSave, null)
+                                }
+                            } else {
+                                captureErrorText = "Fotoğraf işlenemedi, tekrar deneyin"
+                            }
                         }
                     }
                 }
@@ -324,7 +472,7 @@ fun CaptureScreen(
                     mainExecutor.execute {
                         isCapturingFlag.set(false)
                         if (!isDisposedFlag.get()) {
-                            isTakingPhoto = false
+                            isShutterBusy = false
                             captureErrorText = "Çekim başarısız, tekrar deneyin"
                         }
                     }
@@ -333,13 +481,46 @@ fun CaptureScreen(
         )
     }
 
-    // Bind CameraX whenever permission or lens facing changes
+    // Bind CameraX ONCE per permission / camera lens / target aspect ratio.
+    // Never unbinds or restarts between consecutive student captures.
     LaunchedEffect(hasCameraPermission, rules.useFrontCamera, rules.aspectRatio) {
         if (!hasCameraPermission) return@LaunchedEffect
+        cameraBindError = null
         val targetRotation = localView.display?.rotation ?: Surface.ROTATION_0
         val providerFuture = ProcessCameraProvider.getInstance(context)
         providerFuture.addListener({
-            val provider = runCatching { providerFuture.get() }.getOrNull() ?: return@addListener
+            if (isDisposedFlag.get()) return@addListener
+            val provider = runCatching { providerFuture.get() }.getOrElse {
+                cameraBindError = "Kamera servisi başlatılamadı"
+                return@addListener
+            }
+
+            // Pick requested lens with graceful hardware fallback if device lacks one camera.
+            val preferred = if (rules.useFrontCamera) {
+                CameraSelector.DEFAULT_FRONT_CAMERA
+            } else {
+                CameraSelector.DEFAULT_BACK_CAMERA
+            }
+            val fallback = if (rules.useFrontCamera) {
+                CameraSelector.DEFAULT_BACK_CAMERA
+            } else {
+                CameraSelector.DEFAULT_FRONT_CAMERA
+            }
+            val selector = when {
+                runCatching { provider.hasCamera(preferred) }.getOrDefault(false) -> {
+                    effectiveFrontCamera = rules.useFrontCamera
+                    preferred
+                }
+                runCatching { provider.hasCamera(fallback) }.getOrDefault(false) -> {
+                    effectiveFrontCamera = !rules.useFrontCamera
+                    fallback
+                }
+                else -> {
+                    cameraBindError = "Bu cihazda kullanılabilir kamera bulunamadı"
+                    return@addListener
+                }
+            }
+
             val previewResSelector = ResolutionSelector.Builder()
                 .setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
                 .build()
@@ -361,13 +542,13 @@ fun CaptureScreen(
                     )
                 )
                 .build()
+
             val preview = Preview.Builder()
                 .setResolutionSelector(previewResSelector)
                 .setTargetRotation(targetRotation)
                 .build()
-                .also {
-                    it.surfaceProvider = previewView.surfaceProvider
-                }
+                .also { it.surfaceProvider = previewView.surfaceProvider }
+
             val capture = ImageCapture.Builder()
                 .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
                 .setFlashMode(ImageCapture.FLASH_MODE_OFF)
@@ -375,15 +556,17 @@ fun CaptureScreen(
                 .setResolutionSelector(captureResSelector)
                 .setTargetRotation(targetRotation)
                 .build()
+
             val analysis = ImageAnalysis.Builder()
                 .setResolutionSelector(analysisResSelector)
                 .setTargetRotation(targetRotation)
                 .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                 .build()
+
             var lastAnalyzeMs = 0L
             analysis.setAnalyzer(analyzerExecutor) { proxy ->
                 val now = System.currentTimeMillis()
-                if (now - lastAnalyzeMs < 200L || isCapturingFlag.get()) {
+                if (now - lastAnalyzeMs < 200L || isCapturingFlag.get() || pendingCaptureBitmap != null) {
                     proxy.close()
                     return@setAnalyzer
                 }
@@ -406,11 +589,11 @@ fun CaptureScreen(
                             imgH = imgH,
                             ar = rules.aspectRatio,
                             avgLuma = luma,
-                            isFront = rules.useFrontCamera,
+                            isFront = effectiveFrontCamera,
                             hasTorch = hasFlash
                         )
                         liveGuide = next
-                        if (next.isReady && rules.autoShoot && !isCapturingFlag.get()) {
+                        if (next.isReady && rules.autoShoot && !isCapturingFlag.get() && pendingCaptureBitmap == null) {
                             val c = Offset(next.normRect.centerX(), next.normRect.centerY())
                             val prev = lastCenter
                             lastCenter = c
@@ -433,11 +616,6 @@ fun CaptureScreen(
                     }
             }
 
-            val selector = if (rules.useFrontCamera) {
-                CameraSelector.DEFAULT_FRONT_CAMERA
-            } else {
-                CameraSelector.DEFAULT_BACK_CAMERA
-            }
             runCatching {
                 provider.unbindAll()
                 val cam = provider.bindToLifecycle(lifecycleOwner, selector, preview, capture, analysis)
@@ -456,11 +634,22 @@ fun CaptureScreen(
                 } else {
                     exposureRange = null
                 }
+            }.onFailure {
+                cameraBindError = "Kamera açılamadı: ${it.localizedMessage ?: "donanım hatası"}"
             }
         }, ContextCompat.getMainExecutor(context))
     }
 
     val progress = computeClassProgress(cls, classStudents, uiState.checks)
+    // Live counters reflect queued in-flight captures immediately (no double-counting already-saved students).
+    val inFlightMissingCount = remember(classStudents, queueState.inFlightStudentIds, uiState.checks) {
+        classStudents.count {
+            it.id in queueState.inFlightStudentIds && uiState.statusOf(it) == PhotoStatus.MISSING
+        }
+    }
+    val liveTotal = progress.effectiveTotal
+    val liveDone = (progress.doneCount + inFlightMissingCount).coerceAtMost(liveTotal.coerceAtLeast(progress.doneCount))
+    val liveRemaining = (liveTotal - liveDone).coerceAtLeast(0)
 
     Scaffold(
         topBar = {
@@ -475,14 +664,38 @@ fun CaptureScreen(
                     Column {
                         Text(cls.name, style = MaterialTheme.typography.titleLarge)
                         Text(
-                            text = if (activeStudent != null) "Seri çekim · No ${activeStudent.studentNo}"
-                            else formatStatSummary(progress),
+                            text = "Toplam $liveTotal · Çekilen $liveDone · Kalan $liveRemaining",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.testTag("capture_live_counters")
                         )
                     }
                 },
                 actions = {
+                    if (queueState.activeCount > 0) {
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            modifier = Modifier.padding(end = 4.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                CircularProgressIndicator(
+                                    strokeWidth = 2.dp,
+                                    modifier = Modifier.size(12.dp)
+                                )
+                                Text(
+                                    text = "${queueState.activeCount}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = JetBrainsMono
+                                )
+                            }
+                        }
+                    }
                     IconButton(onClick = { showPresetsSheet = true }) {
                         Icon(Icons.Filled.Tune, contentDescription = "Fotoğraf ayarı")
                     }
@@ -496,24 +709,76 @@ fun CaptureScreen(
                 .padding(innerPadding)
                 .navigationBarsPadding()
                 .padding(horizontal = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             ProgressStrip(progress = progress)
 
-            // Serial student switcher bar
+            // Non-blocking retry bar when any background save failed.
+            val failedList = queueState.failedJobs
+            if (failedList.isNotEmpty()) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    modifier = Modifier.fillMaxWidth().testTag("capture_failed_banner")
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            Icons.Filled.ErrorOutline,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        val firstFailed = failedList.first()
+                        Text(
+                            text = if (failedList.size == 1) "No ${firstFailed.job.studentNo} kaydedilemedi"
+                            else "${failedList.size} fotoğraf kaydedilemedi",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(
+                            onClick = {
+                                if (failedList.size == 1) onRetryFailed(firstFailed.job.jobId)
+                                else onRetryAllFailed()
+                            },
+                            modifier = Modifier.testTag("capture_retry_failed_btn")
+                        ) {
+                            Text("Tekrar dene")
+                        }
+                        IconButton(
+                            onClick = { onDismissFailed(firstFailed.job.jobId) }
+                        ) {
+                            Icon(
+                                Icons.Filled.Close,
+                                contentDescription = "Bildirimi kapat",
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Current + next student switcher bar
             if (classStudents.isNotEmpty()) {
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp, vertical = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         IconButton(
                             onClick = {
+                                pendingOverwriteStudentId = null
                                 val prev = if (activeIndex > 0) classStudents[activeIndex - 1] else classStudents.last()
                                 activeStudentId = prev.id
                             },
@@ -526,31 +791,47 @@ fun CaptureScreen(
                                 .weight(1f)
                                 .clip(RoundedCornerShape(8.dp))
                                 .clickable { showStudentPicker = true }
-                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                                .padding(horizontal = 6.dp, vertical = 4.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             Text(
-                                text = activeStudent?.let { "No ${it.studentNo}" + if (it.fullName.isNotBlank()) " · ${it.fullName}" else "" }
-                                    ?: "Öğrenci seç (otomatik numara)",
+                                text = activeStudent?.let {
+                                    "No ${it.studentNo}" + if (it.fullName.isNotBlank()) " · ${it.fullName}" else ""
+                                } ?: "Öğrenci seç (otomatik numara)",
                                 fontFamily = if (activeStudent != null) JetBrainsMono else null,
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
-                            val sub = activeStudent?.let {
-                                if (it.hasPhoto) "Mevcut fotoğraf var · onay = üzerine yaz" else "Eksik fotoğraf · seri çekime hazır"
-                            } ?: "Dokunarak öğrenci seçin"
+                            val subText = when {
+                                activeStudent != null && activeStudent.id in queueState.inFlightStudentIds ->
+                                    "Arka planda kaydediliyor…"
+                                pendingOverwriteStudentId == activeStudent?.id && activeStudent != null ->
+                                    "Üzerine yazmak için tekrar dokunun"
+                                activeStudent?.hasPhoto == true ->
+                                    "Mevcut fotoğraf var · yeniden çekilebilir"
+                                nextStudent != null ->
+                                    "Sıradaki: No ${nextStudent.studentNo}" +
+                                        if (nextStudent.fullName.isNotBlank()) " · ${nextStudent.fullName}" else ""
+                                else -> "Dokunarak öğrenci seçin"
+                            }
+                            val subColor = when {
+                                pendingOverwriteStudentId == activeStudent?.id -> MaterialTheme.colorScheme.error
+                                activeStudent?.hasPhoto == true -> sc.warn
+                                else -> MaterialTheme.colorScheme.onSurfaceVariant
+                            }
                             Text(
-                                text = sub,
+                                text = subText,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = if (activeStudent?.hasPhoto == true) sc.warn else MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = subColor,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
                         IconButton(
                             onClick = {
+                                pendingOverwriteStudentId = null
                                 val next = if (activeIndex in 0 until classStudents.lastIndex) classStudents[activeIndex + 1] else classStudents.first()
                                 activeStudentId = next.id
                             },
@@ -574,31 +855,33 @@ fun CaptureScreen(
                             val cam = camera ?: return@detectTapGestures
                             val factory = previewView.meteringPointFactory
                             val point = factory.createPoint(pos.x, pos.y)
-                            val action = FocusMeteringAction.Builder(point, FocusMeteringAction.FLAG_AF or FocusMeteringAction.FLAG_AE)
+                            val action = FocusMeteringAction.Builder(
+                                point,
+                                FocusMeteringAction.FLAG_AF or FocusMeteringAction.FLAG_AE
+                            )
                                 .setAutoCancelDuration(3, TimeUnit.SECONDS)
                                 .build()
                             cam.cameraControl.startFocusAndMetering(action)
-                            focusRingNorm = Offset(pos.x / size.width.coerceAtLeast(1), pos.y / size.height.coerceAtLeast(1))
+                            focusRingNorm = Offset(
+                                pos.x / size.width.coerceAtLeast(1),
+                                pos.y / size.height.coerceAtLeast(1)
+                            )
                         }
                     }
             ) {
-                if (hasCameraPermission) {
+                if (hasCameraPermission && cameraBindError == null) {
                     AndroidView(
                         factory = { previewView },
                         modifier = Modifier.fillMaxSize()
                     )
-                    // Framing overlay with mask & oval
-                    val frameColor = if (liveGuide.isReady) sc.ok else Color(0xFFF0B35A)
-                    val animLeft by animateFloatAsState(liveGuide.normRect.left, tween(160), label = "l")
-                    val animTop by animateFloatAsState(liveGuide.normRect.top, tween(160), label = "t")
-                    val animRight by animateFloatAsState(liveGuide.normRect.right, tween(160), label = "r")
-                    val animBottom by animateFloatAsState(liveGuide.normRect.bottom, tween(160), label = "b")
 
+                    // Lightweight framing guide canvas (no per-frame animation churn)
+                    val frameColor = if (liveGuide.isReady) sc.ok else Color(0xFFF0B35A)
                     Canvas(modifier = Modifier.fillMaxSize()) {
-                        val fl = (animLeft * size.width).coerceIn(0f, size.width)
-                        val ft = (animTop * size.height).coerceIn(0f, size.height)
-                        val fr = (animRight * size.width).coerceIn(fl + 10f, size.width)
-                        val fb = (animBottom * size.height).coerceIn(ft + 10f, size.height)
+                        val fl = (liveGuide.normRect.left * size.width).coerceIn(0f, size.width)
+                        val ft = (liveGuide.normRect.top * size.height).coerceIn(0f, size.height)
+                        val fr = (liveGuide.normRect.right * size.width).coerceIn(fl + 10f, size.width)
+                        val fb = (liveGuide.normRect.bottom * size.height).coerceIn(ft + 10f, size.height)
                         val fw = fr - fl
                         val fh = fb - ft
 
@@ -606,56 +889,87 @@ fun CaptureScreen(
                             fillType = PathFillType.EvenOdd
                             addRect(Rect(0f, 0f, size.width, size.height))
                             addRoundRect(
-                                androidx.compose.ui.geometry.RoundRect(
+                                RoundRect(
                                     left = fl, top = ft, right = fr, bottom = fb,
                                     cornerRadius = CornerRadius(18f, 18f)
                                 )
                             )
                         }
-                        drawPath(maskPath, color = Color(0x88060E14))
+                        drawPath(maskPath, color = Color(0x7A060E14))
                         drawRoundRect(
                             color = frameColor,
                             topLeft = Offset(fl, ft),
                             size = Size(fw, fh),
                             cornerRadius = CornerRadius(18f, 18f),
-                            style = Stroke(width = 6f)
+                            style = Stroke(width = 5f)
                         )
-                        // Oval face guide inside crop frame
                         drawOval(
                             color = Color.White.copy(alpha = 0.78f),
                             topLeft = Offset(fl + fw * 0.25f, ft + fh * 0.16f),
                             size = Size(fw * 0.50f, fh * 0.52f),
                             style = Stroke(
-                                width = 3.5f,
+                                width = 3f,
                                 pathEffect = PathEffect.dashPathEffect(floatArrayOf(14f, 10f))
                             )
                         )
                         focusRingNorm?.let { f ->
                             drawCircle(
                                 color = Color.White,
-                                radius = 38f,
+                                radius = 36f,
                                 center = Offset(f.x * size.width, f.y * size.height),
                                 style = Stroke(width = 3f)
                             )
                         }
                     }
 
+                    // Compact green checkmark pill when a burst capture succeeds
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = confirmBadgeText != null,
+                        enter = fadeIn(tween(60)),
+                        exit = fadeOut(tween(180)),
+                        modifier = Modifier.align(Alignment.TopCenter).padding(top = 12.dp)
+                    ) {
+                        Surface(
+                            color = sc.ok,
+                            shape = RoundedCornerShape(999.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Icon(
+                                    Icons.Filled.CheckCircle,
+                                    contentDescription = null,
+                                    tint = Color(0xFF04251A),
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = "${confirmBadgeText.orEmpty()} alındı",
+                                    color = Color(0xFF04251A),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+
                     // Live feedback chip
                     val chipText = when {
                         captureErrorText != null -> captureErrorText!!
-                        isTakingPhoto -> "Çekiliyor…"
+                        isShutterBusy -> "Çekiliyor…"
                         stableCount > 0 && rules.autoShoot -> "Sabit durun… ($stableCount/4)"
                         else -> liveGuide.message
                     }
                     val chipColor = when {
                         captureErrorText != null -> Color(0xFFF28B82)
-                        isTakingPhoto -> MaterialTheme.colorScheme.primaryContainer
+                        isShutterBusy -> MaterialTheme.colorScheme.primaryContainer
                         liveGuide.isReady -> sc.ok
                         else -> Color(0xFFF0B35A)
                     }
                     val chipTextColor = when {
                         captureErrorText != null -> Color(0xFF410E0B)
-                        isTakingPhoto -> MaterialTheme.colorScheme.onPrimaryContainer
+                        isShutterBusy -> MaterialTheme.colorScheme.onPrimaryContainer
                         liveGuide.isReady -> Color(0xFF04251A)
                         else -> Color(0xFF2B1A00)
                     }
@@ -664,26 +978,27 @@ fun CaptureScreen(
                         shape = RoundedCornerShape(999.dp),
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
-                            .padding(bottom = 14.dp, start = 16.dp, end = 16.dp)
+                            .padding(bottom = 12.dp, start = 16.dp, end = 16.dp)
                     ) {
                         Text(
                             text = chipText,
                             color = chipTextColor,
                             style = MaterialTheme.typography.labelLarge,
                             textAlign = TextAlign.Center,
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
                         )
                     }
 
+                    // Subtle 80ms shutter pulse
                     androidx.compose.animation.AnimatedVisibility(
                         visible = showShutterBlink,
-                        enter = fadeIn(tween(30)),
-                        exit = fadeOut(tween(110))
+                        enter = fadeIn(tween(20)),
+                        exit = fadeOut(tween(80))
                     ) {
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .background(Color.Black.copy(alpha = 0.35f))
+                                .background(Color.Black.copy(alpha = 0.28f))
                         )
                     }
                 } else {
@@ -695,23 +1010,30 @@ fun CaptureScreen(
                         verticalArrangement = Arrangement.Center
                     ) {
                         Text(
-                            "Kamera izni verilmedi",
+                            text = cameraBindError ?: "Kamera izni verilmedi",
                             color = Color.White,
                             style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            textAlign = TextAlign.Center
                         )
                         Spacer(Modifier.height(8.dp))
                         Text(
-                            "Fotoğraf çekmek için kamera izni verin veya galeriden fotoğraf seçin.",
+                            text = if (cameraBindError != null) {
+                                "Kameraya erişilemiyor. Galeriden fotoğraf seçebilirsiniz."
+                            } else {
+                                "Fotoğraf çekmek için kamera izni verin veya galeriden fotoğraf seçin."
+                            },
                             color = Color(0xFFD5E1E8),
                             style = MaterialTheme.typography.bodySmall,
                             textAlign = TextAlign.Center
                         )
                         Spacer(Modifier.height(16.dp))
-                        Button(onClick = { permissionLauncher.launch(Manifest.permission.CAMERA) }) {
-                            Text("Kamera izni ver")
+                        if (cameraBindError == null) {
+                            Button(onClick = { permissionLauncher.launch(Manifest.permission.CAMERA) }) {
+                                Text("Kamera izni ver")
+                            }
+                            Spacer(Modifier.height(8.dp))
                         }
-                        Spacer(Modifier.height(8.dp))
                         OutlinedButton(onClick = {
                             photoPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                         }) {
@@ -721,34 +1043,37 @@ fun CaptureScreen(
                 }
             }
 
-            // Exposure slider when supported
-            exposureRange?.let { range ->
-                val evText = String.format(TurkishLocale.TR, "%.1f", exposureIndex * exposureStep)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Text(
-                        "Pozlama $evText",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.width(86.dp)
-                    )
-                    Slider(
-                        value = exposureIndex.toFloat(),
-                        onValueChange = {
-                            val idx = it.toInt().coerceIn(range.first, range.last)
-                            exposureIndex = idx
-                            camera?.cameraControl?.setExposureCompensationIndex(idx)
-                        },
-                        valueRange = range.first.toFloat()..range.last.toFloat(),
-                        modifier = Modifier.weight(1f)
-                    )
+            // Optional collapsible exposure slider (keeps capture screen uncluttered during bursts)
+            if (showExposureSlider) {
+                exposureRange?.let { range ->
+                    val evText = String.format(TurkishLocale.TR, "%.1f", exposureIndex * exposureStep)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            "EV $evText",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontFamily = JetBrainsMono,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.width(64.dp)
+                        )
+                        Slider(
+                            value = exposureIndex.toFloat(),
+                            onValueChange = {
+                                val idx = it.toInt().coerceIn(range.first, range.last)
+                                exposureIndex = idx
+                                camera?.cameraControl?.setExposureCompensationIndex(idx)
+                            },
+                            valueRange = range.first.toFloat()..range.last.toFloat(),
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                 }
             }
 
-            // Bottom shutter bar
+            // Large ergonomic shutter bar (never disabled while background queue saves!)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -762,21 +1087,21 @@ fun CaptureScreen(
                             PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                         )
                     },
-                    modifier = Modifier.testTag("capture_gallery_btn")
+                    modifier = Modifier.height(48.dp).testTag("capture_gallery_btn")
                 ) {
                     Icon(Icons.Filled.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
                     Text("Galeri")
                 }
 
-                // Tactile shutter button
+                // Oversized 84.dp shutter button
                 Box(
                     modifier = Modifier
-                        .size(76.dp)
+                        .size(84.dp)
                         .clip(CircleShape)
                         .border(4.dp, MaterialTheme.colorScheme.onBackground, CircleShape)
                         .background(MaterialTheme.colorScheme.surface)
-                        .clickable(enabled = hasCameraPermission && !isTakingPhoto) {
+                        .clickable(enabled = hasCameraPermission && cameraBindError == null && !isShutterBusy) {
                             triggerCapture(isAuto = false)
                         }
                         .padding(7.dp)
@@ -787,14 +1112,27 @@ fun CaptureScreen(
                         modifier = Modifier
                             .fillMaxSize()
                             .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary),
+                            .background(
+                                if (pendingOverwriteStudentId == activeStudent?.id && activeStudent != null) {
+                                    sc.warn
+                                } else {
+                                    MaterialTheme.colorScheme.primary
+                                }
+                            ),
                         contentAlignment = Alignment.Center
                     ) {
-                        if (isTakingPhoto) {
+                        if (isShutterBusy) {
                             CircularProgressIndicator(
                                 color = MaterialTheme.colorScheme.onPrimary,
                                 strokeWidth = 2.5.dp,
-                                modifier = Modifier.size(26.dp)
+                                modifier = Modifier.size(28.dp)
+                            )
+                        } else if (rules.burstMode && activeStudent != null) {
+                            Icon(
+                                imageVector = Icons.Filled.Bolt,
+                                contentDescription = "Seri çek",
+                                tint = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.size(30.dp)
                             )
                         }
                     }
@@ -816,21 +1154,41 @@ fun CaptureScreen(
                 }
             }
 
-            // Quick utility chips
+            // Horizontally scrollable compact utility chips strip
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
                     .padding(bottom = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 FilterChip(
+                    selected = rules.burstMode,
+                    onClick = onToggleBurstMode,
+                    label = { Text(if (rules.burstMode) "Seri mod" else "Önizlemeli") },
+                    leadingIcon = {
+                        Icon(
+                            Icons.Filled.Bolt,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    },
+                    modifier = Modifier.testTag("capture_burst_toggle_chip")
+                )
+                FilterChip(
                     selected = rules.autoShoot,
                     onClick = onToggleAutoShoot,
-                    label = { Text(if (rules.autoShoot) "Oto çekim: Açık" else "Oto çekim") },
-                    leadingIcon = { Icon(Icons.Filled.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                    label = { Text(if (rules.autoShoot) "Oto: Açık" else "Oto çekim") },
+                    leadingIcon = {
+                        Icon(
+                            Icons.Filled.AutoAwesome,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
                 )
-                if (hasFlash && !rules.useFrontCamera) {
+                if (hasFlash && !effectiveFrontCamera) {
                     FilterChip(
                         selected = torchOn,
                         onClick = {
@@ -846,6 +1204,13 @@ fun CaptureScreen(
                                 modifier = Modifier.size(16.dp)
                             )
                         }
+                    )
+                }
+                if (exposureRange != null) {
+                    FilterChip(
+                        selected = showExposureSlider,
+                        onClick = { showExposureSlider = !showExposureSlider },
+                        label = { Text("Pozlama") }
                     )
                 }
                 FilterChip(
@@ -901,7 +1266,7 @@ fun CaptureScreen(
         }
     }
 
-    // Instant Post-Capture Preview Overlay for Rapid Serial Mode
+    // Instant Post-Capture Preview Overlay (used when user toggles Önizlemeli mode)
     pendingCaptureBitmap?.let { captured ->
         val st = activeStudent
         Surface(
@@ -1005,7 +1370,11 @@ fun CaptureScreen(
     if (showStudentPicker) {
         ModalBottomSheet(onDismissRequest = { showStudentPicker = false }) {
             Column(
-                modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp).padding(bottom = 24.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text("Çekilecek öğrenciyi seç", style = MaterialTheme.typography.titleLarge)
@@ -1015,13 +1384,16 @@ fun CaptureScreen(
                 ) {
                     items(classStudents, key = { it.id }) { st ->
                         val isSelected = st.id == activeStudent?.id
+                        val isQueued = st.id in queueState.inFlightStudentIds
                         Surface(
                             onClick = {
+                                pendingOverwriteStudentId = null
                                 activeStudentId = st.id
                                 showStudentPicker = false
                             },
                             shape = RoundedCornerShape(10.dp),
-                            color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                            color = if (isSelected) MaterialTheme.colorScheme.primaryContainer
+                            else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Row(
@@ -1030,13 +1402,22 @@ fun CaptureScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Text(
-                                    "No ${st.studentNo}" + if (st.fullName.isNotBlank()) " · ${st.fullName}" else "",
+                                    text = "No ${st.studentNo}" + if (st.fullName.isNotBlank()) " · ${st.fullName}" else "",
                                     fontFamily = JetBrainsMono,
                                     style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
                                     modifier = Modifier.weight(1f)
                                 )
-                                StatusBadge(status = uiState.statusOf(st))
+                                if (isQueued) {
+                                    Text(
+                                        text = "Kuyrukta…",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                } else {
+                                    com.example.ui.components.StatusBadge(status = uiState.statusOf(st))
+                                }
                             }
                         }
                     }
@@ -1046,8 +1427,19 @@ fun CaptureScreen(
     }
 }
 
+private fun writeImageProxyJpeg(image: ImageProxy, outFile: File) {
+    val buffer = image.planes[0].buffer
+    buffer.rewind()
+    val bytes = ByteArray(buffer.remaining())
+    buffer.get(bytes)
+    FileOutputStream(outFile).use { fos ->
+        fos.write(bytes)
+        fos.flush()
+    }
+}
+
 private fun evaluateLiveGuide(
-    faces: List<com.google.mlkit.vision.face.Face>,
+    faces: List<Face>,
     imgW: Int,
     imgH: Int,
     ar: Float,
@@ -1126,49 +1518,4 @@ private fun estimateLuminance(image: ImageProxy): Double {
         i += step
     }
     return if (count > 0) sum / count else 128.0
-}
-
-private fun imageProxyToBitmap(image: ImageProxy, isFront: Boolean, maxDim: Int = 1600): Bitmap? {
-    return runCatching {
-        val buffer = image.planes[0].buffer
-        buffer.rewind()
-        val bytes = ByteArray(buffer.remaining())
-        buffer.get(bytes)
-
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
-
-        var sample = 1
-        val largestBounds = max(bounds.outWidth, bounds.outHeight)
-        while (largestBounds / (sample * 2) >= maxDim) {
-            sample *= 2
-        }
-        val decodeOpts = BitmapFactory.Options().apply {
-            inSampleSize = sample
-            inPreferredConfig = Bitmap.Config.ARGB_8888
-        }
-        val raw = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, decodeOpts) ?: return null
-        val rot = image.imageInfo.rotationDegrees.toFloat()
-        val matrix = Matrix()
-        if (rot != 0f) matrix.postRotate(rot)
-        if (isFront) matrix.postScale(-1f, 1f)
-        val result = if (!matrix.isIdentity) {
-            Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height, matrix, true).also {
-                if (it !== raw) raw.recycle()
-            }
-        } else raw
-        val longest = max(result.width, result.height)
-        if (longest > maxDim) {
-            val k = maxDim.toFloat() / longest.toFloat()
-            Bitmap.createScaledBitmap(
-                result,
-                (result.width * k).toInt().coerceAtLeast(1),
-                (result.height * k).toInt().coerceAtLeast(1),
-                true
-            ).also {
-                if (it !== result) result.recycle()
-            }
-        } else result
-    }.getOrNull()
 }
