@@ -960,11 +960,14 @@ object ImageEngine {
                     break
                 }
             }
+            val rawMean = sum / n
             val lowVal = min(p1, 60).toFloat()
-            val highVal = max(p99, 190).toFloat()
-            gain = min(255f / max(1f, highVal - lowVal), 1.5f)
-            val mean = ((sum / n) - lowVal) * gain
-            val extra = (110.0 - mean).coerceIn(0.0, 30.0).toFloat()
+            val alreadyBright = rawMean >= 125.0
+            val highVal = max(p99, if (alreadyBright) 228 else 205).toFloat()
+            val maxGain = if (alreadyBright) 1.12f else 1.35f
+            gain = min(255f / max(1f, highVal - lowVal), maxGain)
+            val mean = (rawMean - lowVal) * gain
+            val extra = if (alreadyBright) 0f else (110.0 - mean).coerceIn(0.0, 22.0).toFloat()
             lo = lowVal - extra / gain
         }
 
@@ -1013,7 +1016,7 @@ object ImageEngine {
             }
         }
         val gamma = if (n > 20) {
-            val rawG = (ln(0.60) / ln((sum / n / 255.0).coerceAtLeast(0.05))).coerceIn(0.75, 1.08)
+            val rawG = (ln(0.54) / ln((sum / n / 255.0).coerceAtLeast(0.05))).coerceIn(0.85, 1.08)
             1.0 + (rawG - 1.0) * k
         } else 1.0
         val gammaLut = IntArray(256) { i -> (255.0 * (i / 255.0).pow(gamma)).roundToInt().coerceIn(0, 255) }

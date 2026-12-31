@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.graphics.RectF
+import android.view.Surface
 import android.view.WindowManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -18,6 +19,9 @@ import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
+import androidx.camera.core.resolutionselector.AspectRatioStrategy
+import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.animation.AnimatedVisibility
@@ -63,6 +67,7 @@ import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.ui.graphics.asImageBitmap
@@ -90,6 +95,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -105,6 +111,7 @@ import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -130,6 +137,9 @@ import com.google.mlkit.vision.face.FaceDetectorOptions
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.max
@@ -156,7 +166,9 @@ fun CaptureScreen(
     onSelectPreset: (PhotoPreset) -> Unit
 ) {
     val context = LocalContext.current
+    val localView = LocalView.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val coroutineScope = rememberCoroutineScope()
     val rules = uiState.rules
     val sc = OkulFotoThemeTokens.status
 
@@ -212,14 +224,18 @@ fun CaptureScreen(
     var exposureRange by remember { mutableStateOf<IntRange?>(null) }
     var exposureStep by remember { mutableFloatStateOf(0.5f) }
     var showPresetsSheet by remember { mutableStateOf(false) }
-    var showFlashEffect by remember { mutableStateOf(false) }
+    var showShutterBlink by remember { mutableStateOf(false) }
     var isTakingPhoto by remember { mutableStateOf(false) }
+    var captureErrorText by remember { mutableStateOf<String?>(null) }
     var focusRingNorm by remember { mutableStateOf<Offset?>(null) }
     var liveGuide by remember { mutableStateOf(LiveGuideState()) }
     var stableCount by remember { mutableIntStateOf(0) }
     var lastCenter by remember { mutableStateOf<Offset?>(null) }
 
     val analyzerExecutor = remember { Executors.newSingleThreadExecutor() }
+    val captureExecutor = remember { Executors.newSingleThreadExecutor() }
+    val isCapturingFlag = remember { AtomicBoolean(false) }
+    val isDisposedFlag = remember { AtomicBoolean(false) }
     val liveDetector = remember {
         FaceDetection.getClient(
             FaceDetectorOptions.Builder()
@@ -228,9 +244,17 @@ fun CaptureScreen(
                 .build()
         )
     }
+    LaunchedEffect(captureErrorText) {
+        if (captureErrorText != null) {
+            delay(2500L)
+            captureErrorText = null
+        }
+    }
     DisposableEffect(Unit) {
         onDispose {
+            isDisposedFlag.set(true)
             analyzerExecutor.shutdown()
+            captureExecutor.shutdown()
             liveDetector.close()
             pendingCaptureBitmap?.let { if (!it.isRecycled) it.recycle() }
         }
@@ -254,29 +278,56 @@ fun CaptureScreen(
 
     fun triggerCapture(isAuto: Boolean) {
         val cap = imageCapture ?: return
-        if (isTakingPhoto || pendingCaptureBitmap != null) return
+        if (pendingCaptureBitmap != null) return
+        if (!isCapturingFlag.compareAndSet(false, true)) return
         isTakingPhoto = true
-        showFlashEffect = true
+        captureErrorText = null
+        // Brief dark shutter pulse (90ms) — never blocks the viewfinder with a stuck white screen
+        coroutineScope.launch {
+            showShutterBlink = true
+            delay(90L)
+            showShutterBlink = false
+        }
+        val mainExecutor = ContextCompat.getMainExecutor(context)
+        val targetIsFront = rules.useFrontCamera
+        val targetStudentId = activeStudent?.id
         cap.takePicture(
-            ContextCompat.getMainExecutor(context),
+            captureExecutor,
             object : ImageCapture.OnImageCapturedCallback() {
                 override fun onCaptureSuccess(image: ImageProxy) {
-                    val bmp = imageProxyToBitmap(image, isFront = rules.useFrontCamera)
-                    image.close()
-                    showFlashEffect = false
-                    isTakingPhoto = false
-                    if (bmp != null) {
-                        if (activeStudent != null) {
-                            pendingCaptureBitmap = bmp
+                    val bmp = try {
+                        imageProxyToBitmap(image, isFront = targetIsFront, maxDim = 1600)
+                    } finally {
+                        image.close()
+                    }
+                    mainExecutor.execute {
+                        if (isDisposedFlag.get()) {
+                            bmp?.let { if (!it.isRecycled) it.recycle() }
+                            isCapturingFlag.set(false)
+                            return@execute
+                        }
+                        isCapturingFlag.set(false)
+                        isTakingPhoto = false
+                        if (bmp != null) {
+                            if (targetStudentId != null) {
+                                pendingCaptureBitmap = bmp
+                            } else {
+                                onCapturedBitmap(bmp, isAuto || rules.quickSave, null)
+                            }
                         } else {
-                            onCapturedBitmap(bmp, isAuto || rules.quickSave, null)
+                            captureErrorText = "Fotoğraf işlenemedi, tekrar deneyin"
                         }
                     }
                 }
 
                 override fun onError(exception: ImageCaptureException) {
-                    showFlashEffect = false
-                    isTakingPhoto = false
+                    mainExecutor.execute {
+                        isCapturingFlag.set(false)
+                        if (!isDisposedFlag.get()) {
+                            isTakingPhoto = false
+                            captureErrorText = "Çekim başarısız, tekrar deneyin"
+                        }
+                    }
                 }
             }
         )
@@ -285,23 +336,54 @@ fun CaptureScreen(
     // Bind CameraX whenever permission or lens facing changes
     LaunchedEffect(hasCameraPermission, rules.useFrontCamera, rules.aspectRatio) {
         if (!hasCameraPermission) return@LaunchedEffect
+        val targetRotation = localView.display?.rotation ?: Surface.ROTATION_0
         val providerFuture = ProcessCameraProvider.getInstance(context)
         providerFuture.addListener({
             val provider = runCatching { providerFuture.get() }.getOrNull() ?: return@addListener
-            val preview = Preview.Builder().build().also {
-                it.surfaceProvider = previewView.surfaceProvider
-            }
+            val previewResSelector = ResolutionSelector.Builder()
+                .setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
+                .build()
+            val captureResSelector = ResolutionSelector.Builder()
+                .setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
+                .setResolutionStrategy(
+                    ResolutionStrategy(
+                        android.util.Size(1600, 1200),
+                        ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER
+                    )
+                )
+                .build()
+            val analysisResSelector = ResolutionSelector.Builder()
+                .setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
+                .setResolutionStrategy(
+                    ResolutionStrategy(
+                        android.util.Size(640, 480),
+                        ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER
+                    )
+                )
+                .build()
+            val preview = Preview.Builder()
+                .setResolutionSelector(previewResSelector)
+                .setTargetRotation(targetRotation)
+                .build()
+                .also {
+                    it.surfaceProvider = previewView.surfaceProvider
+                }
             val capture = ImageCapture.Builder()
-                .setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY)
+                .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
                 .setFlashMode(ImageCapture.FLASH_MODE_OFF)
+                .setJpegQuality(90)
+                .setResolutionSelector(captureResSelector)
+                .setTargetRotation(targetRotation)
                 .build()
             val analysis = ImageAnalysis.Builder()
+                .setResolutionSelector(analysisResSelector)
+                .setTargetRotation(targetRotation)
                 .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                 .build()
             var lastAnalyzeMs = 0L
             analysis.setAnalyzer(analyzerExecutor) { proxy ->
                 val now = System.currentTimeMillis()
-                if (now - lastAnalyzeMs < 180L || isTakingPhoto) {
+                if (now - lastAnalyzeMs < 200L || isCapturingFlag.get()) {
                     proxy.close()
                     return@setAnalyzer
                 }
@@ -328,7 +410,7 @@ fun CaptureScreen(
                             hasTorch = hasFlash
                         )
                         liveGuide = next
-                        if (next.isReady && rules.autoShoot && !isTakingPhoto) {
+                        if (next.isReady && rules.autoShoot && !isCapturingFlag.get()) {
                             val c = Offset(next.normRect.centerX(), next.normRect.centerY())
                             val prev = lastCenter
                             lastCenter = c
@@ -365,9 +447,12 @@ fun CaptureScreen(
                 torchOn = false
                 val exp = cam.cameraInfo.exposureState
                 if (exp.isExposureCompensationSupported) {
-                    exposureRange = exp.exposureCompensationRange.lower..exp.exposureCompensationRange.upper
+                    val range = exp.exposureCompensationRange.lower..exp.exposureCompensationRange.upper
+                    exposureRange = range
                     exposureStep = exp.exposureCompensationStep.toFloat()
-                    exposureIndex = exp.exposureCompensationIndex
+                    val initialEv = if (0 in range) 0 else exp.exposureCompensationIndex
+                    exposureIndex = initialEv
+                    cam.cameraControl.setExposureCompensationIndex(initialEv)
                 } else {
                     exposureRange = null
                 }
@@ -556,16 +641,34 @@ fun CaptureScreen(
                     }
 
                     // Live feedback chip
+                    val chipText = when {
+                        captureErrorText != null -> captureErrorText!!
+                        isTakingPhoto -> "Çekiliyor…"
+                        stableCount > 0 && rules.autoShoot -> "Sabit durun… ($stableCount/4)"
+                        else -> liveGuide.message
+                    }
+                    val chipColor = when {
+                        captureErrorText != null -> Color(0xFFF28B82)
+                        isTakingPhoto -> MaterialTheme.colorScheme.primaryContainer
+                        liveGuide.isReady -> sc.ok
+                        else -> Color(0xFFF0B35A)
+                    }
+                    val chipTextColor = when {
+                        captureErrorText != null -> Color(0xFF410E0B)
+                        isTakingPhoto -> MaterialTheme.colorScheme.onPrimaryContainer
+                        liveGuide.isReady -> Color(0xFF04251A)
+                        else -> Color(0xFF2B1A00)
+                    }
                     Surface(
-                        color = if (liveGuide.isReady) sc.ok else Color(0xFFF0B35A),
+                        color = chipColor,
                         shape = RoundedCornerShape(999.dp),
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .padding(bottom = 14.dp, start = 16.dp, end = 16.dp)
                     ) {
                         Text(
-                            text = if (stableCount > 0 && rules.autoShoot) "Sabit durun… ($stableCount/4)" else liveGuide.message,
-                            color = if (liveGuide.isReady) Color(0xFF04251A) else Color(0xFF2B1A00),
+                            text = chipText,
+                            color = chipTextColor,
                             style = MaterialTheme.typography.labelLarge,
                             textAlign = TextAlign.Center,
                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
@@ -573,14 +676,14 @@ fun CaptureScreen(
                     }
 
                     androidx.compose.animation.AnimatedVisibility(
-                        visible = showFlashEffect,
-                        enter = fadeIn(tween(40)),
-                        exit = fadeOut(tween(180))
+                        visible = showShutterBlink,
+                        enter = fadeIn(tween(30)),
+                        exit = fadeOut(tween(110))
                     ) {
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .background(Color.White.copy(alpha = 0.75f))
+                                .background(Color.Black.copy(alpha = 0.35f))
                         )
                     }
                 } else {
@@ -684,8 +787,17 @@ fun CaptureScreen(
                         modifier = Modifier
                             .fillMaxSize()
                             .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary)
-                    )
+                            .background(MaterialTheme.colorScheme.primary),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (isTakingPhoto) {
+                            CircularProgressIndicator(
+                                color = MaterialTheme.colorScheme.onPrimary,
+                                strokeWidth = 2.5.dp,
+                                modifier = Modifier.size(26.dp)
+                            )
+                        }
+                    }
                 }
 
                 IconButton(
@@ -1016,12 +1128,27 @@ private fun estimateLuminance(image: ImageProxy): Double {
     return if (count > 0) sum / count else 128.0
 }
 
-private fun imageProxyToBitmap(image: ImageProxy, isFront: Boolean): Bitmap? {
+private fun imageProxyToBitmap(image: ImageProxy, isFront: Boolean, maxDim: Int = 1600): Bitmap? {
     return runCatching {
         val buffer = image.planes[0].buffer
+        buffer.rewind()
         val bytes = ByteArray(buffer.remaining())
         buffer.get(bytes)
-        val raw = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return null
+
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+
+        var sample = 1
+        val largestBounds = max(bounds.outWidth, bounds.outHeight)
+        while (largestBounds / (sample * 2) >= maxDim) {
+            sample *= 2
+        }
+        val decodeOpts = BitmapFactory.Options().apply {
+            inSampleSize = sample
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+        }
+        val raw = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, decodeOpts) ?: return null
         val rot = image.imageInfo.rotationDegrees.toFloat()
         val matrix = Matrix()
         if (rot != 0f) matrix.postRotate(rot)
@@ -1032,9 +1159,14 @@ private fun imageProxyToBitmap(image: ImageProxy, isFront: Boolean): Bitmap? {
             }
         } else raw
         val longest = max(result.width, result.height)
-        if (longest > 2800) {
-            val k = 2800f / longest
-            Bitmap.createScaledBitmap(result, (result.width * k).toInt(), (result.height * k).toInt(), true).also {
+        if (longest > maxDim) {
+            val k = maxDim.toFloat() / longest.toFloat()
+            Bitmap.createScaledBitmap(
+                result,
+                (result.width * k).toInt().coerceAtLeast(1),
+                (result.height * k).toInt().coerceAtLeast(1),
+                true
+            ).also {
                 if (it !== result) result.recycle()
             }
         } else result
