@@ -1,0 +1,71 @@
+package com.example.data
+
+import android.content.Context
+import java.io.File
+
+class PhotoStorage(context: Context) {
+    private val photosDir = File(context.filesDir, "photos").apply { mkdirs() }
+    private val originalsDir = File(context.filesDir, "originals").apply { mkdirs() }
+    val exportsDir = File(context.cacheDir, "exports").apply { mkdirs() }
+
+    fun photoFile(studentId: String): File = File(photosDir, "$studentId.jpg")
+    fun originalFile(studentId: String): File = File(originalsDir, "$studentId.jpg")
+
+    fun writePhoto(studentId: String, bytes: ByteArray): File {
+        photosDir.mkdirs()
+        val f = photoFile(studentId)
+        val tmp = File(photosDir, "$studentId.jpg.tmp")
+        tmp.writeBytes(bytes)
+        if (f.exists()) f.delete()
+        if (!tmp.renameTo(f)) {
+            f.writeBytes(bytes)
+            tmp.delete()
+        }
+        return f
+    }
+
+    fun writeOriginal(studentId: String, bytes: ByteArray): File {
+        originalsDir.mkdirs()
+        val f = originalFile(studentId)
+        val tmp = File(originalsDir, "$studentId.jpg.tmp")
+        tmp.writeBytes(bytes)
+        if (f.exists()) f.delete()
+        if (!tmp.renameTo(f)) {
+            f.writeBytes(bytes)
+            tmp.delete()
+        }
+        return f
+    }
+
+    fun deleteOriginal(studentId: String) {
+        originalFile(studentId).delete()
+    }
+
+    fun deleteStudentFiles(studentId: String) {
+        photoFile(studentId).delete()
+        originalFile(studentId).delete()
+    }
+
+    fun hasPhoto(studentId: String): Boolean = photoFile(studentId).let { it.exists() && it.length() > 0 }
+    fun hasOriginal(studentId: String): Boolean = originalFile(studentId).let { it.exists() && it.length() > 0 }
+
+    fun totalUsedBytes(): Long {
+        val p = photosDir.listFiles()?.sumOf { it.length() } ?: 0L
+        val o = originalsDir.listFiles()?.sumOf { it.length() } ?: 0L
+        return p + o
+    }
+
+    fun cleanExportCache() {
+        exportsDir.listFiles()?.forEach { file ->
+            if (file.extension.lowercase() in setOf("zip", "pdf")) {
+                file.delete()
+            }
+        }
+    }
+
+    fun wipeAll() {
+        photosDir.listFiles()?.forEach { it.delete() }
+        originalsDir.listFiles()?.forEach { it.delete() }
+        cleanExportCache()
+    }
+}

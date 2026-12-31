@@ -1,0 +1,6 @@
+{
+  "name": "Okul Foto",
+  "description": "e-Okul uyumlu çevrimdışı öğrenci fotoğrafı çekme, kırpma, denetleme ve ZIP/PDF dışa aktarma uygulaması.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,2124 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="theme-color" content="#0b5d45">
+<meta name="color-scheme" content="light dark">
+<meta name="format-detection" content="telephone=no">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Okul Foto</title>
+<link rel="icon" href="data:,">
+<style>
+:root{
+  --bg:#eef2f5;--surface:#ffffff;--ink:#14212b;--muted:#5a6b78;--line:#d5dde3;
+  --accent:#0b6e4f;--accent-ink:#ffffff;--warn:#8a4b00;--warn-bg:#fff1dc;
+  --bad:#b42318;--bad-bg:#fde7e4;--ok:#0b6e4f;--ok-bg:#dff3ea;--shade:rgba(10,20,30,.55);
+  box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);
+  color-scheme:light dark;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#0f1a22;--surface:#172530;--ink:#e8eff4;--muted:#9fb0bd;--line:#2a3b48;
+    --accent:#3ec99a;--accent-ink:#04251a;--warn:#f0b35a;--warn-bg:#3a2a10;
+    --bad:#ff8a7d;--bad-bg:#3d1814;--ok:#3ec99a;--ok-bg:#123a2c;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0f1a22;--surface:#172530;--ink:#e8eff4;--muted:#9fb0bd;--line:#2a3b48;
+  --accent:#3ec99a;--accent-ink:#04251a;--warn:#f0b35a;--warn-bg:#3a2a10;
+  --bad:#ff8a7d;--bad-bg:#3d1814;--ok:#3ec99a;--ok-bg:#123a2c;
+}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*,*::before,*::after{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-tap-highlight-color:transparent}
+button,input,select,textarea{font:inherit;color:inherit}
+button,label.btn,.shutter{touch-action:manipulation}
+body{overscroll-behavior-y:none}
+.num{font-variant-numeric:tabular-nums}
+#app{max-width:640px;margin:0 auto;padding:0 14px 90px}
+header.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--bg);display:flex;align-items:center;gap:8px;padding:12px 0 10px;border-bottom:1px solid var(--line);margin-bottom:14px}
+header.top h1{font-size:20px;margin:0;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700;letter-spacing:-.01em}
+header.top .sub{font-size:13px;color:var(--muted);font-weight:400;display:block}
+.btn{border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:10px 14px;min-height:44px;cursor:pointer;font-weight:600}
+.btn:active{transform:translateY(1px)}
+.btn.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.btn.danger{color:var(--bad);border-color:var(--bad)}
+.btn.ghost{background:transparent}
+.btn.sm{min-height:38px;padding:6px 12px;font-size:14px}
+.btn.icon{padding:0;width:44px;flex:none;font-size:20px;line-height:1}
+.btn:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.btn[disabled]{opacity:.5}
+.stack{display:flex;flex-direction:column;gap:10px}
+.rowflex{display:flex;gap:8px;flex-wrap:wrap}
+.rowflex>.btn{flex:1 1 auto}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px}
+.cls{display:block;width:100%;text-align:left;cursor:pointer}
+.stu,.cls{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.ck{display:none;width:24px;height:24px;border-radius:50%;border:2px solid var(--line);flex:none;place-items:center;font-size:14px;line-height:1;color:transparent;background:var(--surface)}
+.selmode .ck{display:grid}
+.sel .ck{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.stu.sel,.cls.sel{outline:2px solid var(--accent);outline-offset:-2px;background:var(--ok-bg)}
+.selmode [data-act="more"]{visibility:hidden}
+.selmode{padding-bottom:96px}
+.selbar{position:fixed;left:0;right:0;bottom:0;z-index:10;display:flex;align-items:center;gap:8px;padding:10px 12px calc(10px + env(safe-area-inset-bottom,0px));background:var(--surface);border-top:1px solid var(--line);box-shadow:0 -4px 16px rgba(0,0,0,.12)}
+.selbar .cnt{flex:1;font-weight:700;font-size:14px}
+.cls .t{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.cls .n{font-size:18px;font-weight:700}
+.cls .c{font-size:14px;color:var(--muted)}
+.bar{height:8px;background:var(--line);border-radius:6px;overflow:hidden;margin-top:10px;display:flex}
+.bar i{display:block;height:100%}
+.bar .g{background:var(--ok)}.bar .r{background:var(--bad)}
+.hint{font-size:13px;color:var(--muted)}
+.tip{font-size:12px;line-height:1.5;color:var(--muted);text-align:center;margin:14px 8px 4px;opacity:.8}
+.empty{text-align:center;padding:36px 12px;color:var(--muted)}
+.empty b{display:block;color:var(--ink);font-size:18px;margin-bottom:6px}
+.tabs{display:flex;gap:6px;margin:12px 0}
+.tabs button{flex:1;border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:8px 6px;font-size:14px;cursor:pointer;font-weight:600}
+.tabs button[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.stu{display:flex;align-items:center;gap:12px;padding:9px 10px;background:var(--surface);border:1px solid var(--line);border-radius:12px;cursor:pointer}
+.stu .th{width:44px;height:57px;border-radius:6px;background:var(--line);flex:none;object-fit:cover;display:grid;place-items:center;color:var(--muted);font-size:12px;overflow:hidden}
+.stu .th img{width:100%;height:100%;object-fit:cover;display:block}
+.stu .m{flex:1;min-width:0}
+.stu .no{font-weight:700;font-size:17px}
+.stu .nm{font-size:14px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.badge{font-size:12px;font-weight:700;padding:3px 8px;border-radius:999px;white-space:nowrap}
+.badge.ok{background:var(--ok-bg);color:var(--ok)}
+.badge.bad{background:var(--bad-bg);color:var(--bad)}
+.badge.miss{background:var(--warn-bg);color:var(--warn)}
+.group{margin:18px 0 8px;font-size:14px;font-weight:700;color:var(--muted)}
+/* camera */
+.camwrap{position:relative;margin:0 auto;width:min(100%,calc(58vh * var(--ar)));width:min(100%,calc(58dvh * var(--ar)));aspect-ratio:var(--ar);background:#0b1218;border-radius:12px;overflow:hidden}
+.camwrap video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.camwrap video.mirror{transform:scaleX(-1)}
+.camwrap svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.camerr{position:absolute;inset:0;display:none;place-items:center;text-align:center;padding:18px;color:#d7e2ea;font-size:14px}
+.camwrap:not(.live) .camerr{display:grid}
+.shutter{width:76px;height:76px;border-radius:50%;border:5px solid var(--ink);background:var(--surface);cursor:pointer;flex:none;position:relative}
+.shutter::after{content:"";position:absolute;inset:6px;border-radius:50%;background:var(--accent)}
+.shutter:active::after{inset:9px}
+.capbar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:10px;position:sticky;bottom:0;z-index:6;background:var(--bg);padding:10px 0 calc(10px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--line)}
+.capbar label.btn{display:flex;align-items:center;justify-content:center;text-align:center;flex:1;font-size:13px;padding:6px}
+.pv{display:block;margin:0 auto;border-radius:8px;border:1px solid var(--line);max-width:min(60%,260px);height:auto;image-rendering:auto}
+.chk{list-style:none;margin:12px 0;padding:0;display:grid;gap:6px}
+.chk li{display:flex;gap:8px;font-size:15px}
+.chk .y{color:var(--ok);font-weight:700}.chk .x{color:var(--bad);font-weight:700}
+/* forms */
+.ov{position:fixed;inset:0;background:var(--shade);z-index:20;display:flex;align-items:flex-end;justify-content:center}
+.sheet{background:var(--surface);width:min(100%,640px);border-radius:18px 18px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom,0px));max-height:90vh;max-height:90dvh;overflow:auto}
+.sheet h2{margin:0 0 12px;font-size:18px}
+.fld{display:block;margin-bottom:12px}
+.fld span{display:block;font-size:14px;font-weight:600;margin-bottom:4px}
+.fld input[type=text],.fld input[type=number],.fld input[type=password],.fld input[type=tel],.fld select,.fld textarea{width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);min-height:44px}
+.fld textarea{min-height:150px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px}
+.chkrow{display:flex;gap:10px;align-items:flex-start;margin-bottom:12px}
+.chkrow input{width:22px;height:22px;margin-top:2px;flex:none;accent-color:var(--accent)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:999px;font-size:14px;z-index:30;max-width:90%;text-align:center}
+.banner{background:var(--warn-bg);color:var(--warn);border-radius:10px;padding:10px 12px;font-size:14px;margin-bottom:12px}
+.lock{min-height:80vh;min-height:80dvh;display:flex;flex-direction:column;justify-content:center;gap:14px;text-align:center}
+.lock h1{margin:0}
+.lock input{text-align:center;font-size:26px;letter-spacing:.4em;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--surface);width:100%}
+.err{color:var(--bad);font-size:14px;min-height:20px}
+hr{border:0;border-top:1px solid var(--line);margin:16px 0}
+.camwrap canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}
+input[type=range]{width:100%;accent-color:var(--accent);min-height:36px}
+.search{width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface);min-height:44px;margin-bottom:4px}
+.brand{display:flex;align-items:center;gap:10px;flex:1;min-width:0}
+.brand svg{width:38px;height:38px;flex:none;border-radius:10px}
+.steps{display:grid;gap:10px;margin:14px 0;padding:0;list-style:none;counter-reset:s}
+.steps li{display:flex;gap:12px;align-items:flex-start;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px}
+.steps li::before{counter-increment:s;content:counter(s);flex:none;width:28px;height:28px;border-radius:50%;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center;font-weight:700}
+.big{min-height:56px;font-size:18px;border-radius:14px}
+.noin{font-size:28px!important;text-align:center;font-weight:700;letter-spacing:.05em}
+.camwrap.cam{width:min(100%,calc(50vh * var(--vr)));width:min(100%,calc(50dvh * var(--vr)));aspect-ratio:var(--vr)}
+.frame{position:absolute;left:15%;top:10%;width:70%;height:80%;border:3px solid #f0b35a;border-radius:10px;box-shadow:0 0 0 999px rgba(6,14,20,.55);transition:left .2s linear,top .2s linear,width .2s linear,height .2s linear,border-color .2s;pointer-events:none;display:none}
+.camwrap.live .frame{display:block}
+.frame[data-s="ok"]{border-color:#3ec99a}
+.frame .oval{position:absolute;left:26%;top:16%;width:48%;height:52%;border:2px dashed rgba(255,255,255,.75);border-radius:50%}
+.focusring{position:absolute;width:68px;height:68px;border:2px solid #fff;border-radius:50%;opacity:0;pointer-events:none;z-index:2;transform:translate(-50%,-50%);box-shadow:0 0 0 1px rgba(0,0,0,.35)}
+.focusring.go{animation:fr .9s ease-out}
+@keyframes fr{0%{opacity:1;transform:translate(-50%,-50%) scale(1.5)}55%{opacity:1;transform:translate(-50%,-50%) scale(1)}100%{opacity:0;transform:translate(-50%,-50%) scale(1)}}
+@media (prefers-reduced-motion:reduce){.focusring.go{animation:none;opacity:.9}}
+.chip{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);max-width:92%;padding:7px 14px;border-radius:999px;font-size:14px;font-weight:700;background:#f0b35a;color:#2b1a00;text-align:center;z-index:2}
+.chip[data-s="ok"]{background:#3ec99a;color:#04251a}
+.camwrap:not(.live) .chip{display:none}
+.camwrap.flash::after{content:"";position:absolute;inset:0;background:#fff;z-index:3;animation:fl .28s forwards}
+@keyframes fl{from{opacity:.8}to{opacity:0}}
+#edwrap{width:min(72%,calc(38vh * var(--ar)));width:min(72%,calc(38dvh * var(--ar)));margin:0 auto}
+details.adj{margin:8px 0}details.adj summary{cursor:pointer;font-weight:700;padding:8px 0}
+.edbar{position:sticky;bottom:0;padding:10px 0;background:var(--bg)}
+.gi .mo{position:absolute;top:3px;left:3px;padding:0 8px;min-height:26px;background:rgba(0,0,0,.55);color:#fff;border:0}
+.pbar{height:4px;background:var(--line);border-radius:4px;margin:6px 0 12px;overflow:hidden}.pbar i{display:block;height:100%;background:var(--accent)}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
+.gi{position:relative;border:3px solid var(--line);border-radius:10px;overflow:hidden;background:var(--line);cursor:pointer;aspect-ratio:var(--ar)}
+.gi img{width:100%;height:100%;object-fit:cover;display:block}
+.gi.bad{border-color:#d9534f}.gi.warn{border-color:#f0b35a}.gi.ok{border-color:#3ec99a}
+.gi b{position:absolute;left:0;right:0;bottom:0;background:rgba(0,0,0,.65);color:#fff;font-size:12px;padding:3px 5px}
+.gi i{position:absolute;top:3px;right:3px;background:#f0b35a;color:#2b1a00;font-size:11px;font-style:normal;font-weight:700;padding:2px 6px;border-radius:99px;max-width:90%}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+<script src="lib/jpeg-encoder.js"></script>
+</head>
+<body>
+<div id="app"></div>
+<script src="jszip.min.js"></script>
+<script>
+(function(){
+'use strict';
+
+/* ---------- Yardımcılar ---------- */
+const $=(s,r=document)=>r.querySelector(s);
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid=()=>(crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2,10));
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const capPlugin=n=>{
+  const C=window.Capacitor;if(!C)return null;
+  let p=C.Plugins&&C.Plugins[n];
+  if(!p&&C.registerPlugin){try{p=C.registerPlugin(n)}catch(e){}}
+  return p||null;
+};
+const localDate=()=>{const d=new Date(),p=n=>String(n).padStart(2,'0');return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())};
+const MAX_SRC=3200;
+async function loadBitmap(src){
+  let bm;
+  try{bm=await createImageBitmap(src,{imageOrientation:'from-image'})}
+  catch(e){bm=await createImageBitmap(src)}
+  const m=Math.max(bm.width,bm.height);
+  if(m<=MAX_SRC)return bm;
+  /* Çok büyük fotoğraflar (ör. 48 MP) düşük bellekli telefonlarda çökmeye yol açar; kırpma için 4096 px ayrıntıyı korurken belleği de güvenli tutar */
+  try{
+    const k=MAX_SRC/m,c=document.createElement('canvas');c.width=Math.round(bm.width*k);c.height=Math.round(bm.height*k);
+    const g=c.getContext('2d');g.imageSmoothingQuality='high';g.drawImage(bm,0,0,c.width,c.height);
+    if(bm.close)bm.close();return c;
+  }catch(e){return bm}
+}
+const PRESETS=[{k:1,name:'e-Okul standart',minKB:20,maxKB:150},{k:2,name:'Yüksek kalite',minKB:40,maxKB:300},{k:3,name:'Çok yüksek kalite',minKB:60,maxKB:450},{k:4,name:'Arşiv kalitesi',minKB:80,maxKB:600}];
+const DEFAULT_RULES={tips:true,w:133,h:171,minKB:20,maxKB:150,pad:true,numericNo:true,asciiNames:true,missingList:true,autoLight:true,autoShoot:false,quickSave:false,facing:'environment'};
+
+const S={
+  classes:[],students:[],photos:new Map(),checks:new Map(),
+  rules:Object.assign({},DEFAULT_RULES),pin:null,locked:false,volatile:false,
+  view:{name:'home'},filter:'all',stream:null,edit:null,q:'',last:{},hiddenAt:0,hint:null
+};
+
+/* ---------- Yerel depolama (IndexedDB) ---------- */
+let DB=null;
+function idbOpen(){
+  return new Promise((res,rej)=>{
+    if(!window.indexedDB){rej(new Error('yok'));return}
+    const q=indexedDB.open('okul-foto',1);
+    q.onupgradeneeded=()=>{
+      const d=q.result;
+      d.createObjectStore('classes',{keyPath:'id'});
+      d.createObjectStore('students',{keyPath:'id'});
+      d.createObjectStore('photos',{keyPath:'studentId'});
+      d.createObjectStore('meta',{keyPath:'key'});
+    };
+    q.onsuccess=()=>res(q.result);
+    q.onerror=()=>rej(q.error);
+  });
+}
+function tx(store,mode,fn){
+  return new Promise((res,rej)=>{
+    if(!DB){res(null);return}
+    try{
+      const t=DB.transaction(store,mode);const st=t.objectStore(store);
+      const r=fn(st);
+      t.oncomplete=()=>res(r&&r.result!==undefined?r.result:null);
+      t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error);
+    }catch(e){rej(e)}
+  });
+}
+const dbPut=(s,v)=>tx(s,'readwrite',st=>st.put(v)).catch(()=>{S.volatile=true;toast('Kayıt cihaza yazılamadı. Depolama dolu olabilir; ZIP alıp yer açın')});
+const dbDel=(s,k)=>tx(s,'readwrite',st=>st.delete(k)).catch(()=>{});
+const dbAll=s=>tx(s,'readonly',st=>st.getAll()).then(r=>r||[]).catch(()=>[]);
+
+async function loadAll(){
+  try{DB=await idbOpen()}catch(e){DB=null;S.volatile=true}
+  if(!DB)return;
+  S.classes=await dbAll('classes');
+  S.students=await dbAll('students');
+  const ph=await dbAll('photos');
+  for(const p of ph){S.photos.set(p.studentId,{blob:p.blob,url:URL.createObjectURL(p.blob),ts:p.ts,flags:p.flags||[],orig:p.orig,ed:p.ed})}
+  const meta=await dbAll('meta');
+  for(const m of meta){
+    if(m.key==='rules')S.rules=Object.assign({},DEFAULT_RULES,m.value);
+    if(m.key==='pin')S.pin=m.value;
+    if(m.key==='seenGuide')S.seenGuide=m.value;
+    if(m.key==='lastBackup')S.lastBackup=m.value;
+  }
+  try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}catch(e){}
+}
+const saveRules=()=>dbPut('meta',{key:'rules',value:S.rules});
+
+/* ---------- Veri işlemleri ---------- */
+const byNo=(a,b)=>{const x=parseInt(a.no,10),y=parseInt(b.no,10);return (isNaN(x)||isNaN(y))?String(a.no).localeCompare(String(b.no),'tr'):(x-y)};
+const clsStudents=id=>S.students.filter(s=>s.classId===id).sort(byNo);
+const getStu=id=>S.students.find(s=>s.id===id);
+const getCls=id=>S.classes.find(c=>c.id===id);
+const clsNameTaken=(n,except)=>{const k=String(n).trim().toLocaleLowerCase('tr');return S.classes.some(c=>c.id!==except&&c.name.toLocaleLowerCase('tr')===k)};
+function status(sid){
+  const p=S.photos.get(sid);
+  if(!p)return 'miss';
+  const c=S.checks.get(sid);
+  if(!c)return 'ok';
+  return c.ok?'ok':'bad';
+}
+function stats(list){
+  const o={total:list.length,ok:0,bad:0,miss:0};
+  for(const s of list)o[status(s.id)]++;
+  return o;
+}
+function cleanNo(v){
+  v=String(v||'').trim();
+  if(S.rules.numericNo)return v.replace(/\D/g,'');
+  return v.replace(/[\\/:*?"<>|\s]/g,'');
+}
+const ASCII={'ç':'c','ğ':'g','ı':'i','ö':'o','ş':'s','ü':'u','Ç':'C','Ğ':'G','İ':'I','I':'I','Ö':'O','Ş':'S','Ü':'U'};
+function folderName(n){
+  let s=String(n);
+  if(S.rules.asciiNames)s=s.replace(/[çğıöşüÇĞİÖŞÜ]/g,c=>ASCII[c]);
+  return s.replace(/[\\/:*?"<>|]/g,'-').trim().replace(/\.+$/,'').trim()||'sinif';
+}
+
+/* ---------- Fotoğraf doğrulama ---------- */
+async function checkPhoto(sid,dims){
+  const p=S.photos.get(sid);if(!p)return;
+  const r=S.rules,issues=[],res=[];
+  let w=0,h=0;
+  if(dims){w=dims[0];h=dims[1]}
+  else try{const bm=await createImageBitmap(p.blob);w=bm.width;h=bm.height;bm.close&&bm.close()}catch(e){}
+  const kb=p.blob.size/1024;
+  const fmtOk=p.blob.type==='image/jpeg';
+  const dimOk=w===r.w&&h===r.h;
+  const minOk=kb>=r.minKB,maxOk=kb<=r.maxKB;
+  res.push({ok:fmtOk,text:fmtOk?'Biçim: JPEG':'Biçim JPEG değil'});
+  res.push({ok:dimOk,text:dimOk?`Ölçü: ${w}×${h} px`:`Ölçü ${w}×${h} px, olması gereken ${r.w}×${r.h}`});
+  res.push({ok:minOk&&maxOk,text:(minOk&&maxOk)?`Boyut: ${kb.toFixed(1)} KB`:(!minOk?`Dosya ${kb.toFixed(1)} KB, en az ${r.minKB} KB olmalı`:`Dosya ${kb.toFixed(1)} KB, en çok ${r.maxKB} KB olabilir`)});
+  const st=getStu(sid);
+  const noOk=!!st&&st.no!==''&&(!r.numericNo||/^\d+$/.test(st.no));
+  res.push({ok:noOk,text:noOk?`Dosya adı: ${st.no}.jpg`:'Öğrenci numarası dosya adı için uygun değil'});
+  S.checks.set(sid,{ok:res.every(x=>x.ok),items:res,w,h,kb});
+}
+async function checkAll(){
+  S.checks.clear();
+  for(const sid of S.photos.keys())await checkPhoto(sid);
+  render();
+}
+
+/* ---------- Görüntü işleme ---------- */
+const toBlob=(c,q)=>new Promise(r=>c.toBlob(r,'image/jpeg',q));
+window.toBlobDefault=toBlob;
+function lanczos(src,dw,dh){
+  const sw=src.width,sh=src.height,sd=src.getContext('2d').getImageData(0,0,sw,sh).data,A=3;
+  const L=x=>{if(x===0)return 1;if(x<=-A||x>=A)return 0;const p=Math.PI*x;return A*Math.sin(p)*Math.sin(p/A)/(p*p)};
+  const W=(n,m)=>{const sc=n/m,f=Math.max(1,sc),sup=A*f,res=[];
+    for(let i=0;i<m;i++){const c=(i+.5)*sc,s=Math.max(0,Math.floor(c-sup)),e=Math.min(n-1,Math.ceil(c+sup)),w=[];let sum=0;
+      for(let j=s;j<=e;j++){const v=L((j+.5-c)/f);w.push(v);sum+=v}
+      for(let k=0;k<w.length;k++)w[k]/=sum;res.push({s,w})}
+    return res};
+  const wx=W(sw,dw),wy=W(sh,dh),tmp=new Float32Array(dw*sh*3);
+  for(let y=0;y<sh;y++){const row=y*sw*4;for(let x=0;x<dw;x++){const {s,w}=wx[x];let r=0,g=0,b=0;
+    for(let k=0;k<w.length;k++){const i=row+(s+k)*4,v=w[k];r+=sd[i]*v;g+=sd[i+1]*v;b+=sd[i+2]*v}
+    const o=(y*dw+x)*3;tmp[o]=r;tmp[o+1]=g;tmp[o+2]=b}}
+  const out=document.createElement('canvas');out.width=dw;out.height=dh;
+  const og=out.getContext('2d'),od=og.createImageData(dw,dh),d=od.data;
+  for(let y=0;y<dh;y++){const {s,w}=wy[y];for(let x=0;x<dw;x++){let r=0,g=0,b=0;
+    for(let k=0;k<w.length;k++){const o=((s+k)*dw+x)*3,v=w[k];r+=tmp[o]*v;g+=tmp[o+1]*v;b+=tmp[o+2]*v}
+    const i=(y*dw+x)*4;d[i]=r;d[i+1]=g;d[i+2]=b;d[i+3]=255}}
+  og.putImageData(od,0,0);return out;
+}
+function cropScale(E,rc){
+  const r=S.rules;
+  /* Kırpılan bölge kaynak çözünürlüğünde (en çok 2400 px genişlik) çıkarılır. */
+  const kk=Math.min(1,Math.max(2400,r.w*2)/Math.max(1,rc.cw));
+  const c=document.createElement('canvas');c.width=Math.max(1,Math.round(rc.cw*kk));c.height=Math.max(1,Math.round(rc.ch*kk));
+  const g=c.getContext('2d',{willReadFrequently:true});g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);
+  g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';drawCrop(E,g,c.width,c.height);
+  if(c.width===r.w&&c.height===r.h)return c;
+  /* Tam ikiye bölme (2x2 ortalama) hızlı ve kayıpsız bir ön süzgeçtir; hedefin 4 katına inince Lanczos son ayrıntıyı verir */
+  let cur=c;
+  while(cur.width/2>=r.w*4&&cur.height/2>=r.h*4){
+    const n=document.createElement('canvas');n.width=Math.round(cur.width/2);n.height=Math.round(cur.height/2);
+    const ng=n.getContext('2d',{willReadFrequently:true});ng.imageSmoothingEnabled=true;ng.imageSmoothingQuality='high';ng.drawImage(cur,0,0,n.width,n.height);cur=n;
+  }
+  return lanczos(cur,r.w,r.h);
+}
+function applyLevels(canvas,lo,gain,bright){
+  const g=canvas.getContext('2d'),d=g.getImageData(0,0,canvas.width,canvas.height),a=d.data;
+  const lut=new Uint8ClampedArray(256);
+  for(let i=0;i<256;i++)lut[i]=(i-lo)*gain+bright;
+  for(let i=0;i<a.length;i+=4){a[i]=lut[a[i]];a[i+1]=lut[a[i+1]];a[i+2]=lut[a[i+2]]}
+  g.putImageData(d,0,0);
+}
+const SHARP_MIN=6;
+function sharp(src,b){
+  const sw=src.width,sh=src.height;let x=0,y=0,w=sw,h=sh;
+  if(b){x=clamp(b.x,0,sw-8);y=clamp(b.y,0,sh-8);w=Math.max(8,Math.min(b.width,sw-x));h=Math.max(8,Math.min(b.height,sh-y))}
+  const W=96,H=Math.max(8,Math.round(W*h/w)),c=document.createElement('canvas');c.width=W;c.height=H;
+  const g=c.getContext('2d',{willReadFrequently:true});g.imageSmoothingQuality='high';g.drawImage(src,x,y,w,h,0,0,W,H);
+  const d=g.getImageData(0,0,W,H).data,l=new Float32Array(W*H);
+  for(let i=0;i<l.length;i++)l[i]=.299*d[i*4]+.587*d[i*4+1]+.114*d[i*4+2];
+  let s=0,s2=0,n=0;
+  for(let j=1;j<H-1;j++)for(let i=1;i<W-1;i++){const k=j*W+i,v=4*l[k]-l[k-1]-l[k+1]-l[k-W]-l[k+W];s+=v;s2+=v*v;n++}
+  return s2/n-(s/n)*(s/n);
+}
+function sharpen(c,amt){
+  const w=c.width,h=c.height,g=c.getContext('2d'),im=g.getImageData(0,0,w,h),s=im.data,o=new Uint8ClampedArray(s);
+  for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){const i=(y*w+x)*4;
+    for(let k=0;k<3;k++){const b=(s[i+k-4]+s[i+k+4]+s[i+k-w*4]+s[i+k+w*4])*.125+s[i+k]*.5;o[i+k]=s[i+k]+(s[i+k]-b)*amt}}
+  im.data.set(o);g.putImageData(im,0,0);
+}
+function gblur(src,w,h,sig){
+  /* Ayrılabilir Gauss bulanıklığı (kenar sabitlemeli); tarayıcı filtrelerine bağımlı değildir */
+  const R=Math.max(1,Math.ceil(sig*3)),K=new Float32Array(2*R+1);let sum=0;
+  for(let i=-R;i<=R;i++){K[i+R]=Math.exp(-i*i/(2*sig*sig));sum+=K[i+R]}
+  for(let i=0;i<K.length;i++)K[i]/=sum;
+  const t=new Float32Array(w*h),o=new Float32Array(w*h);
+  for(let y=0;y<h;y++){const row=y*w;for(let x=0;x<w;x++){let a=0;
+    for(let k=-R;k<=R;k++){let xx=x+k;xx=xx<0?0:xx>=w?w-1:xx;a+=src[row+xx]*K[k+R]}t[row+x]=a}}
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){let a=0;
+    for(let k=-R;k<=R;k++){let yy=y+k;yy=yy<0?0:yy>=h?h-1:yy;a+=t[yy*w+x]*K[k+R]}o[y*w+x]=a}
+  return o;
+}
+function unsharp(c,sig,amt,thr,cl=255){
+  const w=c.width,h=c.height,g=c.getContext('2d',{willReadFrequently:true}),im=g.getImageData(0,0,w,h),a=im.data,L=new Float32Array(w*h);
+  for(let i=0,j=0;i<a.length;i+=4,j++)L[j]=.299*a[i]+.587*a[i+1]+.114*a[i+2];
+  const B=gblur(L,w,h,sig);
+  for(let i=0,j=0;i<a.length;i+=4,j++){
+    const d=L[j]-B[j],t=d<0?-d:d;
+    if(t<=thr*.5)continue;
+    const k=Math.min(1,(t-thr*.5)/thr),e=Math.max(-cl,Math.min(cl,d*amt*k));
+    a[i]+=e;a[i+1]+=e;a[i+2]+=e;
+  }
+  g.putImageData(im,0,0);
+}
+function bilateral(c,sr,blend){
+  const w=c.width,h=c.height,g=c.getContext('2d',{willReadFrequently:true}),im=g.getImageData(0,0,w,h),a=im.data,o=new Uint8ClampedArray(a),L=new Float32Array(w*h);
+  for(let i=0;i<L.length;i++)L[i]=.299*a[i*4]+.587*a[i*4+1]+.114*a[i*4+2];
+  const sp=[];for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++)sp.push([dy*w+dx,Math.exp(-(dx*dx+dy*dy)/3.92)]);
+  const inv=1/(2*sr*sr);
+  for(let y=2;y<h-2;y++)for(let x=2;x<w-2;x++){
+    const p=y*w+x,l0=L[p];let r=0,gg=0,b=0,ws=0;
+    for(const [off,s] of sp){const q=p+off,d=L[q]-l0,wt=s*Math.exp(-d*d*inv);r+=a[q*4]*wt;gg+=a[q*4+1]*wt;b+=a[q*4+2]*wt;ws+=wt}
+    o[p*4]=a[p*4]*(1-blend)+r/ws*blend;o[p*4+1]=a[p*4+1]*(1-blend)+gg/ws*blend;o[p*4+2]=a[p*4+2]*(1-blend)+b/ws*blend;
+  }
+  im.data.set(o);g.putImageData(im,0,0);
+}
+function portrait(c,E,k){
+  if(k<=0)return;
+  const w=c.width,h=c.height,rc=editRect(E),sc=w/rc.cw,b=E.box;
+  const bc=b?toCrop(E,b.x+b.width/2,b.y+b.height/2,w):null,fx=bc?bc[0]:w*.5,fy=bc?bc[1]:h*.42,rx=(b?b.width*sc:w*.38)*.78,ry=(b?b.height*sc:h*.3)*.95;
+  const f=Math.max(1,w/S.rules.w),sm=document.createElement('canvas');sm.width=Math.round(w/f);sm.height=Math.round(h/f);
+  sm.getContext('2d').drawImage(c,0,0,sm.width,sm.height);bilateral(sm,18,1);
+  const s=document.createElement('canvas');s.width=w;s.height=h;s.getContext('2d').drawImage(sm,0,0,w,h);
+  const g=c.getContext('2d',{willReadFrequently:true}),im=g.getImageData(0,0,w,h),a=im.data,q=s.getContext('2d').getImageData(0,0,w,h).data;
+  let sum=0,n=0;
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){const ex=(x-fx)/rx,ey=(y-fy)/ry;if(ex*ex+ey*ey<.5){const i=(y*w+x)*4;sum+=.299*a[i]+.587*a[i+1]+.114*a[i+2];n++}}
+  let gam=1;if(n>20)gam=clamp(Math.log(.6)/Math.log(Math.max(.05,sum/n/255)),.7,1.1);
+  gam=1+(gam-1)*k;
+  const lut=new Uint8Array(256);for(let i=0;i<256;i++)lut[i]=Math.round(255*Math.pow(i/255,gam));
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+    const ex=(x-fx)/rx,ey=(y-fy)/ry,d=Math.sqrt(ex*ex+ey*ey);
+    let m=d<1?1:d>1.5?0:(1.5-d)/.5;m=m*m*(3-2*m);if(m<=0)continue;
+    const i=(y*w+x)*4,R=a[i],G=a[i+1],B=a[i+2],Cb=128-.1687*R-.3313*G+.5*B,Cr=128+.5*R-.4187*G-.0813*B;
+    const skin=(Cr>133&&Cr<180&&Cb>77&&Cb<135)?1:.3,wv=Math.min(1,k*m*skin*.8);
+    for(let j=0;j<3;j++){const v=a[i+j]*(1-wv)+q[i+j]*wv;a[i+j]=v*(1-k*m)+lut[v|0]*(k*m)}
+  }
+  g.putImageData(im,0,0);
+}
+const SHP_DEFAULT=60;
+function enhance(c,k){if(k<=0)return;unsharp(c,.7*Math.max(1,c.width/S.rules.w),.9*k,5,14)}
+async function padJpeg(blob,minB,maxB){
+  const buf=new Uint8Array(await blob.arrayBuffer());
+  const target=Math.min(minB+1024,maxB);
+  let need=target-buf.length;
+  if(need<=4)return blob;
+  let off=2;if(buf[2]===0xFF&&buf[3]===0xE0)off=4+((buf[4]<<8)|buf[5]);
+  const parts=[buf.slice(0,off)];
+  while(need>4){
+    const n=Math.min(need-4,65533);
+    const seg=new Uint8Array(n+4);seg[0]=0xFF;seg[1]=0xFE;seg[2]=(n+2)>>8;seg[3]=(n+2)&255;seg.fill(0x20,4);
+    parts.push(seg);need-=n+4;
+  }
+  parts.push(buf.slice(off));
+  return new Blob(parts,{type:'image/jpeg'});
+}
+function encJ(canvas,q){
+  const im=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height);
+  const o=window['jpeg-js'].encode({data:im.data,width:canvas.width,height:canvas.height},Math.max(1,Math.round(q*100)));
+  return new Blob([o.data],{type:'image/jpeg'});
+}
+async function encode(canvas){
+  const r=S.rules,max=r.maxKB*1024,min=r.minKB*1024;
+  const J=window['jpeg-js']&&window['jpeg-js'].encode,toBlob=J?async(c,q)=>encJ(c,q):window.toBlobDefault;
+  let blob=await toBlob(canvas,J?1:.95);
+  if(blob.size>max){
+    let lo=.05,hi=.95,best=null;
+    for(let i=0;i<8;i++){
+      const mid=(lo+hi)/2,b=await toBlob(canvas,mid);
+      if(b.size<=max){best=b;lo=mid}else hi=mid;
+    }
+    blob=best||await toBlob(canvas,.05);
+  }
+  if(blob.size<min&&r.pad)blob=await padJpeg(blob,min,max);
+  return blob;
+}
+
+/* ---------- Kırpma düzenleyici, yüz bulma, ışık düzeltme ---------- */
+const FACE={ready:null,ok:false,lm:false,size:224};
+const LIVE={on:false,gen:0,box:null,rect:null,miss:0,cv:null};
+function loadFace(){
+  if(FACE.ready)return FACE.ready;
+  return FACE.ready=new Promise(res=>{
+    const s=document.createElement('script');s.src='lib/face-api.js';
+    s.onerror=()=>res(false);
+    s.onload=async()=>{
+      try{
+        const tf=faceapi.tf;let ok=false;
+        try{ok=await tf.setBackend('webgl')}catch(e){}
+        if(!ok||tf.getBackend()!=='webgl'){await tf.setBackend('cpu');FACE.size=160}
+        await tf.ready();
+        await faceapi.nets.tinyFaceDetector.loadFromUri('models');
+        try{await faceapi.nets.faceLandmark68TinyNet.loadFromUri('models');FACE.lm=true}catch(e){}
+        FACE.ok=true;res(true);
+      }catch(e){res(false)}
+    };
+    document.head.appendChild(s);
+  });
+}
+async function detectFace(src){
+  await loadFace();
+  if(FACE.ok){
+    try{
+      let inp,k=1;
+      const isV=src instanceof HTMLVideoElement,sw0=isV?src.videoWidth:src.width,sh0=isV?src.videoHeight:src.height;
+      if(!sw0||!sh0)return null;
+      k=Math.min(1,(isV?480:640)/Math.max(sw0,sh0));
+      inp=isV?(LIVE.dc||(LIVE.dc=document.createElement('canvas'))):document.createElement('canvas');
+      inp.width=Math.round(sw0*k);inp.height=Math.round(sh0*k);
+      inp.getContext('2d').drawImage(src,0,0,inp.width,inp.height);
+      const r=await faceapi.detectAllFaces(inp,new faceapi.TinyFaceDetectorOptions({inputSize:FACE.size,scoreThreshold:.45}));
+      if(!r.length)return null;
+      const b=r.reduce((a,c)=>c.box.width*c.box.height>a.box.width*a.box.height?c:a).box;
+      return {x:b.x/k,y:b.y/k,width:b.width/k,height:b.height/k,n:r.length};
+    }catch(e){}
+  }
+  try{
+    if(!('FaceDetector' in window))return null;
+    const fd=new FaceDetector({fastMode:true,maxDetectedFaces:1});
+    const f=await fd.detect(src);
+    return (f&&f[0]&&f[0].boundingBox)||null;
+  }catch(e){return null}
+}
+function setChip(m,s){const c=$('#chip'),f=$('#frame');if(c){c.textContent=m;c.dataset.s=s}if(f)f.dataset.s=s}
+function liveSharp(v,box){
+  const vw=v.videoWidth,vh=v.videoHeight;
+  const x=clamp(box.x,0,vw-8),y=clamp(box.y,0,vh-8),w=Math.max(8,Math.min(box.width,vw-x)),h=Math.max(8,Math.min(box.height,vh-y));
+  const W=96,H=Math.max(8,Math.round(W*h/w)),c=LIVE.sc||(LIVE.sc=document.createElement('canvas'));c.width=W;c.height=H;
+  const g=c.getContext('2d',{willReadFrequently:true});g.imageSmoothingQuality='high';g.drawImage(v,x,y,w,h,0,0,W,H);
+  const d=g.getImageData(0,0,W,H).data,l=new Float32Array(W*H);
+  for(let i=0;i<l.length;i++)l[i]=.299*d[i*4]+.587*d[i*4+1]+.114*d[i*4+2];
+  let a=0,b=0,n=0;
+  for(let j=1;j<H-1;j++)for(let i=1;i<W-1;i++){const k=j*W+i,q=4*l[k]-l[k-1]-l[k+1]-l[k-W]-l[k+W];a+=q;b+=q*q;n++}
+  return b/n-(a/n)*(a/n);
+}
+function liveUpdate(v,box){
+  const f=$('#frame');if(!f)return;
+  if(!box){
+    if(++LIVE.miss>2){LIVE.box=null;LIVE.mP=null;LIVE.sh=[];LIVE.shMax=0;LIVE.shN=0;setChip('Yüz bulunamadı. Yüzü ovalin içine alın','warn')}
+    return;
+  }
+  LIVE.miss=0;LIVE.box=box;
+  const vw=v.videoWidth,vh=v.videoHeight,ar=S.rules.w/S.rules.h;
+  {/* Pozlama ve odak ölçümü yüzün üzerinde olsun (arkadan ışıkta yüz kararmasın) */
+    const tr=S.stream&&S.stream.getVideoTracks()[0],tn=performance.now();
+    if(tr&&!LIVE.mP&&!(box.n>1)&&tn-(LIVE.tapT||0)>6000){
+      const nx=(box.x+box.width/2)/vw,ny=(box.y+box.height/2)/vh;
+      LIVE.mT=tn;LIVE.mP={x:nx,y:ny};meter(tr,nx,ny,false);
+    }
+  }
+  let shv=SHARP_MIN+1;
+  try{
+    const tq=performance.now(),H=LIVE.sh||(LIVE.sh=[]);
+    if(tq-(LIVE.shT||0)>140){LIVE.shT=tq;LIVE.shN=(LIVE.shN||0)+1;H.push(liveSharp(v,box));if(H.length>3)H.shift()}
+    if(H.length)shv=H.reduce((p,c)=>p+c,0)/H.length;
+    LIVE.shMax=Math.max(shv,(LIVE.shMax||0)*.99);LIVE.shv=shv;
+  }catch(e){}
+  /* Uyarı yalnızca hem çok düşükse hem de son görülen en iyi netliğin yarısının altına inmişse (sarsıntı / odak kaybı) verilir */
+  const blurBad=!!(LIVE.sh&&LIVE.sh.length>=2&&LIVE.shN>=6&&shv<SHARP_MIN*.5&&shv<LIVE.shMax*.5);
+  let ch=box.height/.42,cx=box.x+box.width/2,cy=box.y+box.height/2+ch*.06;
+  const R=LIVE.rect;
+  if(R){cx=R.cx+(cx-R.cx)*.45;cy=R.cy+(cy-R.cy)*.45;ch=R.ch+(ch-R.ch)*.45}
+  LIVE.rect={cx,cy,ch};
+  let cw=ch*ar,dh=ch;
+  if(cw>vw){cw=vw;dh=cw/ar}
+  if(dh>vh){dh=vh;cw=dh*ar}
+  const left=clamp(cx-cw/2,0,vw-cw),top=clamp(cy-dh/2,0,vh-dh);
+  const off=Math.abs(cx-cw/2-left)+Math.abs(cy-dh/2-top);
+  let fx=left/vw*100;const fw=cw/vw*100;
+  if(v.classList.contains('mirror'))fx=100-fx-fw;
+  f.style.left=fx+'%';f.style.top=(top/vh*100)+'%';f.style.width=fw+'%';f.style.height=(dh/vh*100)+'%';
+  const sx=clamp(box.x,0,vw-2),sy=clamp(box.y,0,vh-2),sw=Math.max(2,Math.min(box.width,vw-sx)),sh=Math.max(2,Math.min(box.height,vh-sy));
+  const g=LIVE.cv||(LIVE.cv=document.createElement('canvas'));g.width=g.height=16;
+  const x=g.getContext('2d',{willReadFrequently:true});x.drawImage(v,sx,sy,sw,sh,0,0,16,16);
+  const d=x.getImageData(0,0,16,16).data;let sum=0;for(let i=0;i<d.length;i+=4)sum+=.299*d[i]+.587*d[i+1]+.114*d[i+2];
+  const lum=sum/256;
+  const fg=LIVE.fc||(LIVE.fc=document.createElement('canvas'));fg.width=fg.height=24;
+  const fgx=fg.getContext('2d',{willReadFrequently:true});fgx.drawImage(v,0,0,24,24);
+  const fd=fgx.getImageData(0,0,24,24).data;let fs=0;for(let i=0;i<fd.length;i+=4)fs+=.299*fd[i]+.587*fd[i+1]+.114*fd[i+2];
+  const flum=fs/576,tb=$('#torchBtn'),canTorch=!!tb&&!tb.hidden;
+  const minCh=Math.min(vh*.8,Math.max(vh*.28,S.rules.h*1.5));
+  let m='Hazır. Çekebilirsiniz',st='ok';
+  if(box.n>1){m='Karede birden fazla yüz var';st='warn'}
+  else if(lum<70){m=canTorch?'Işık yetersiz. Feneri açın veya aydınlık yere geçin':'Işık yetersiz. Aydınlık bir yere geçin';st='warn'}
+  else if(lum>210){m='Yüz çok parlak. Işığı azaltın';st='warn'}
+  else if(flum>lum+55&&flum>135){m='Arkadan ışık var. Öğrenciyi ışığa dönük çevirin';st='warn'}
+  else if(box.height/.42>vh){m='Biraz uzaklaşın';st='warn'}
+  else if(box.height/.42<minCh){m='Biraz yaklaşın';st='warn'}
+  else if(off>cw*.08){m='Yüzü ortalayın';st='warn'}
+  else if(blurBad){m='Görüntü net değil. Telefonu sabit tutun, odaklanmasını bekleyin';st='warn'}
+  const P=LIVE.prev;LIVE.prev={cx,cy};
+  if(st==='ok'&&S.rules.autoShoot&&!LIVE.busy){
+    LIVE.stable=(P&&Math.hypot(cx-P.cx,cy-P.cy)<ch*.04)?(LIVE.stable||0)+1:0;
+    if(LIVE.stable>=4){LIVE.stable=0;setChip('Çekiliyor…','ok');shoot(true);return}
+    if(LIVE.stable>0)m='Sabit durun…';
+  }else LIVE.stable=0;
+  setChip(m,st);
+}
+async function liveLoop(){
+  if(LIVE.on)return;LIVE.on=true;LIVE.miss=0;LIVE.rect=null;LIVE.stable=0;LIVE.sh=[];LIVE.shMax=0;LIVE.shN=0;LIVE.mP=null;LIVE.mT=0;
+  const gen=++LIVE.gen,v=$('#cam');
+  if(!await loadFace()&&!('FaceDetector' in window))setChip('Otomatik yüz bulma yok. Yüzü ovalin içine alın','warn');
+  while(LIVE.on&&LIVE.gen===gen&&$('#cam')===v&&(FACE.ok||'FaceDetector' in window)){
+    if(v.videoWidth&&!v.paused&&!LIVE.busy){
+      const t0=performance.now();
+      const box=await detectFace(v);
+      if(!LIVE.on||LIVE.gen!==gen||$('#cam')!==v)break;
+      liveUpdate(v,box);
+      await sleep(Math.max(40,120-(performance.now()-t0)));
+    }else await sleep(150);
+  }
+}
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+function editRect(E){
+  const th=(E.rot||0)*Math.PI/180,co=Math.abs(Math.cos(th)),si=Math.abs(Math.sin(th));
+  let cw=E.cw0/E.zoom,ch=cw/E.ar;
+  const f=Math.min(1,E.sw/(cw*co+ch*si),E.sh/(cw*si+ch*co));
+  if(f<1){cw*=f;ch*=f;E.zoom=E.cw0/cw}
+  const hw=(cw*co+ch*si)/2,hh=(cw*si+ch*co)/2;
+  E.cx=clamp(E.cx,hw,E.sw-hw);E.cy=clamp(E.cy,hh,E.sh-hh);
+  return {sx:E.cx-cw/2,sy:E.cy-ch/2,cw,ch};
+}
+function drawCrop(E,g,w,h){
+  const rc=editRect(E);
+  if(!E.rot){g.drawImage(E.src,rc.sx,rc.sy,rc.cw,rc.ch,0,0,w,h);return}
+  g.save();g.translate(w/2,h/2);g.rotate(E.rot*Math.PI/180);g.scale(w/rc.cw,w/rc.cw);g.translate(-E.cx,-E.cy);g.drawImage(E.src,0,0);g.restore();
+}
+function toCrop(E,px,py,w){
+  const rc=editRect(E),s=w/rc.cw,th=(E.rot||0)*Math.PI/180,co=Math.cos(th),si=Math.sin(th),dx=px-E.cx,dy=py-E.cy;
+  return [(dx*co-dy*si)*s+w/2,(dx*si+dy*co)*s+w/E.ar/2];
+}
+function applyRot(E){
+  E.rot=(E.r90||0)*90+(E.fine||0);
+  const r=$('#rot'),v=$('#rotv');if(r)r.value=E.fine||0;if(v)v.textContent=(E.fine||0)+'°';
+  redraw();
+}
+function setParams(E){
+  const rc=editRect(E),w=64,h=Math.round(64/E.ar);
+  const c=document.createElement('canvas');c.width=w;c.height=h;
+  const g=c.getContext('2d');g.drawImage(E.src,rc.sx,rc.sy,rc.cw,rc.ch,0,0,w,h);
+  const a=g.getImageData(0,0,w,h).data,hist=new Array(256).fill(0);let n=0,sum=0;
+  for(let i=0;i<a.length;i+=4){const l=Math.round(.299*a[i]+.587*a[i+1]+.114*a[i+2]);hist[l]++;n++;sum+=l}
+  let acc=0,p1=0,p99=255;
+  for(let i=0;i<256;i++){acc+=hist[i];if(acc>=n*.01){p1=i;break}}
+  acc=0;for(let i=0;i<256;i++){acc+=hist[i];if(acc>=n*.99){p99=i;break}}
+  let lo=Math.min(p1,60);const hi=Math.max(p99,190);
+  const gain=Math.min(255/(hi-lo),1.5);
+  const mean=(sum/n-lo)*gain,extra=Math.max(0,Math.min(30,110-mean));
+  E.lo=lo-extra/gain;E.gain=gain;
+}
+async function makeEdit(src,sw,sh,sid){
+  const ar=S.rules.w/S.rules.h,cw0=Math.min(sw,sh*ar);
+  const E={sid,src,sw,sh,ar,cw0,cx:sw/2,cy:sh/2,zoom:1,auto:!!S.rules.autoLight,bright:0,lo:0,gain:1,msg:'',wb:!!S.rules.wb,shp:S.rules.shp==null?SHP_DEFAULT:S.rules.shp,port:S.rules.port||0,bg:S.rules.bg||'none',flags:[]};
+  const hint=S.hint;S.hint=null;
+  await loadFace();
+  const an=FACE.lm?await analyzeFace(src):null;
+  const box=(an&&an.box)||(await detectFace(src))||hint;
+  if(box){
+    const ch=box.height/0.42,cw=ch*ar;
+    E.zoom=clamp(cw0/cw,1,4);E.cx=box.x+box.width/2;E.cy=box.y+box.height/2+(cw/ar)*0.06;
+    E.msg='Yüz otomatik ortalandı. Gerekirse sürükleyip yakınlaştırın.';
+  }else E.msg='Sürükleyip yakınlaştırarak yüzü oval içine alın.';
+  if(an&&box){
+    const dg=-an.angle*180/Math.PI;
+    if(Math.abs(dg)>=2.5&&Math.abs(dg)<=15){E.fine=Math.round(dg*2)/2;E.rot=E.fine;E.msg+=` Baş eğikliği otomatik düzeltildi (${E.fine}°).`}
+  }
+  setParams(E);
+  {const q=editRect(E);if(q.ch<S.rules.h*1.5)E.msg+=' Çözünürlük düşük; daha yakından çekin.'}
+  E.found=!!box;E.box=box;E.blurry=sharp(src,box)<SHARP_MIN;
+  if(E.blurry){E.flags.push('Bulanık');E.msg+=' Görüntü bulanık görünüyor; tekrar çekmeniz önerilir.'}
+  if(an){
+    const deg=an.angle*180/Math.PI;
+    E.autoRot=deg;
+    if(an.ear<.17){E.flags.push('Gözler kapalı');E.msg+=' Gözler kapalı görünüyor.'}
+    if(Math.abs(an.yaw)>.28){E.flags.push('Yana dönük');E.msg+=' Yüz yana dönük görünüyor.'}
+  }
+  if(E.flags.length)E.blurry=true;
+  return E;
+}
+async function analyzeFace(src){
+  if(!FACE.lm)return null;
+  try{
+    const k=Math.min(1,640/Math.max(src.width,src.height)),c=document.createElement('canvas');
+    c.width=Math.round(src.width*k);c.height=Math.round(src.height*k);c.getContext('2d').drawImage(src,0,0,c.width,c.height);
+    const r=await faceapi.detectSingleFace(c,new faceapi.TinyFaceDetectorOptions({inputSize:FACE.size,scoreThreshold:.45})).withFaceLandmarks(true);
+    if(!r)return null;
+    const L=r.landmarks,le=L.getLeftEye(),re=L.getRightEye(),nose=L.getNose();
+    const m=a=>({x:a.reduce((s,q)=>s+q.x,0)/a.length,y:a.reduce((s,q)=>s+q.y,0)/a.length});
+    const [a,b]=[m(le),m(re)].sort((p,q)=>p.x-q.x),d=Math.hypot(b.x-a.x,b.y-a.y),mid={x:(a.x+b.x)/2,y:(a.y+b.y)/2};
+    const D=(p,q)=>Math.hypot(p.x-q.x,p.y-q.y),ear=e=>(D(e[1],e[5])+D(e[2],e[4]))/(2*D(e[0],e[3]));
+    const bb=r.detection.box;
+    return {box:{x:bb.x/k,y:bb.y/k,width:bb.width/k,height:bb.height/k},angle:Math.atan2(b.y-a.y,b.x-a.x),ear:Math.min(ear(le),ear(re)),yaw:(nose[3].x-mid.x)/d,cx:mid.x/k,cy:mid.y/k};
+  }catch(e){return null}
+}
+function wbFix(c){
+  const g=c.getContext('2d'),im=g.getImageData(0,0,c.width,c.height),a=im.data;let r=0,gg=0,b=0,n=0;
+  for(let i=0;i<a.length;i+=4){const R=a[i],G=a[i+1],B=a[i+2],y=.299*R+.587*G+.114*B,cb=128-.1687*R-.3313*G+.5*B,cr=128+.5*R-.4187*G-.0813*B;
+    if(y<35||y>235||(cr>135&&cr<180&&cb>85&&cb<135))continue;r+=R;gg+=G;b+=B;n++}
+  if(n<a.length/4*.12)return;
+  const m=(r+gg+b)/3/n,k=[r,gg,b].map(v=>clamp(1+(m/(v/n)-1)*.7,.88,1.15));
+  for(let i=0;i<a.length;i+=4){a[i]*=k[0];a[i+1]*=k[1];a[i+2]*=k[2]}
+  g.putImageData(im,0,0);
+}
+async function bgCompose(E,c){
+  const rc=editRect(E),w=320,h=Math.round(w/E.ar),t=document.createElement('canvas');t.width=w;t.height=h;
+  const g=t.getContext('2d',{willReadFrequently:true});g.imageSmoothingQuality='high';g.fillStyle='#fff';g.fillRect(0,0,w,h);
+  drawCrop(E,g,w,h);
+  const d=g.getImageData(0,0,w,h).data,N=w*h,Y=new Float32Array(N),B=new Float32Array(N),R=new Float32Array(N);
+  for(let i=0;i<N;i++){const r=d[i*4],gg=d[i*4+1],b=d[i*4+2];Y[i]=.299*r+.587*gg+.114*b;B[i]=-.1687*r-.3313*gg+.5*b;R[i]=.5*r-.4187*gg-.0813*b}
+  const bm=E.box?toCrop(E,E.box.x+E.box.width/2,E.box.y+E.box.height/2,w):null,bs=w/rc.cw;
+  const bx=bm?{x:bm[0]-E.box.width*bs/2,y:bm[1]-E.box.height*bs/2,w:E.box.width*bs,h:E.box.height*bs}:{x:w*.3,y:h*.2,w:w*.4,h:h*.4};
+  const fx=bx.x+bx.w/2,fy=bx.y+bx.h/2,prot=new Uint8Array(N);
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+    const ex=(x-fx)/(bx.w*.78),ey=(y-fy)/(bx.h*.98);
+    if(ex*ex+ey*ey<1||(y>fy+bx.h*.3&&Math.abs(x-fx)<bx.w*1.05))prot[y*w+x]=1;
+  }
+  const med=a=>{a.sort((p,q)=>p-q);return a[a.length>>1]},bi=[];
+  for(let y=0;y<h*.6;y++)for(let x=0;x<w;x++)if(y<h*.06||x<w*.06||x>w*.94){const i=y*w+x;if(!prot[i])bi.push(i)}
+  if(bi.length<50)return false;
+  const ry=med(bi.map(i=>Y[i])),rb=med(bi.map(i=>B[i])),rr=med(bi.map(i=>R[i]));
+  const dist=i=>Math.hypot((Y[i]-ry)*.5,B[i]-rb,R[i]-rr);
+  let good=0;for(const i of bi)if(dist(i)<20)good++;
+  if(good<bi.length*.6)return false;
+  const T=24,S2=7,m=new Uint8Array(N),q=new Int32Array(N);let qh=0,qt=0;
+  for(const i of bi)if(!m[i]&&dist(i)<T){m[i]=1;q[qt++]=i}
+  while(qh<qt){
+    const i=q[qh++],x=i%w;
+    for(const j of [x>0?i-1:-1,x<w-1?i+1:-1,i>=w?i-w:-1,i<N-w?i+w:-1]){
+      if(j<0||m[j]||prot[j])continue;
+      if(dist(j)<T&&Math.hypot((Y[j]-Y[i])*.5,B[j]-B[i],R[j]-R[i])<S2){m[j]=1;q[qt++]=j}
+    }
+  }
+  const cov=qt/N;if(cov<.04||cov>.85)return false;
+  /* Maske düşük çözünürlükte (tarayıcı filtresi olmadan) yumuşatılır, sonra hedef boyuta büyütülür */
+  const mf=new Float32Array(N);for(let i=0;i<N;i++)mf[i]=m[i]?255:0;
+  const mb=gblur(mf,w,h,w/110);
+  const mk=document.createElement('canvas');mk.width=w;mk.height=h;const kg=mk.getContext('2d'),ki=kg.createImageData(w,h);
+  for(let i=0;i<N;i++){const v=mb[i];ki.data[i*4]=v;ki.data[i*4+1]=v;ki.data[i*4+2]=v;ki.data[i*4+3]=255}
+  kg.putImageData(ki,0,0);
+  const mc=document.createElement('canvas');mc.width=c.width;mc.height=c.height;
+  const mg=mc.getContext('2d',{willReadFrequently:true});mg.imageSmoothingEnabled=true;mg.imageSmoothingQuality='high';mg.drawImage(mk,0,0,mc.width,mc.height);
+  const md=mg.getImageData(0,0,mc.width,mc.height).data,cg=c.getContext('2d'),im=cg.getImageData(0,0,c.width,c.height),o=im.data;
+  const bg=E.bg==='gray'?[236,238,240]:[255,255,255];
+  for(let i=0;i<o.length;i+=4){let a=(md[i]/255-.2)/.4;a=a<0?0:a>1?1:a;a=a*a*(3-2*a);for(let k=0;k<3;k++)o[i+k]=o[i+k]*(1-a)+bg[k]*a}
+  cg.putImageData(im,0,0);return true;
+}
+async function finalAsync(E){
+  const c=finalCanvas(E);
+  if(E.bg!=='none'&&!(await bgCompose(E,c))&&!E.flags.includes('Arka plan uygulanamadı'))E.flags.push('Arka plan uygulanamadı');
+  return c;
+}
+const bgKey=E=>[E.cx,E.cy,E.zoom,E.bright,E.auto,E.wb,E.bg,E.shp,E.port,E.rot].map(v=>typeof v==='number'?Math.round(v*100):v).join();
+let bgT=0;
+function previewCanvas(E,cv){
+  const c=document.createElement('canvas');c.width=cv.width;c.height=cv.height;drawBase(E,c);
+  if(E.port>0)portrait(c,E,E.port/100);
+  if(E.shp>0)enhance(c,E.shp/100);
+  return c;
+}
+function bgSoon(ms=250){
+  clearTimeout(bgT);const E=S.edit;if(!E)return;
+  bgT=setTimeout(async()=>{
+    const cv=$('#edcv');if(!cv||S.edit!==E)return;
+    if(!E.port&&!E.shp&&E.bg==='none'){E.bgc=null;drawEdit();return}
+    const k=bgKey(E),fc=previewCanvas(E,cv);let ok=true;
+    if(E.bg!=='none')ok=await bgCompose(E,fc);
+    if(S.edit!==E)return;
+    if(!ok&&!E.bgW){E.bgW=1;toast('Arka plan algılanamadı. Düz, tek renk duvar önünde çekin')}
+    if(bgKey(E)!==k)return;
+    E.bgc=fc;E.bgk=k;drawEdit();
+  },ms);
+}
+function finalCanvas(E){
+  const c=cropScale(E,editRect(E));
+  if(E.wb)wbFix(c);
+  if(E.auto||E.bright)applyLevels(c,E.auto?E.lo:0,E.auto?E.gain:1,E.bright);
+  portrait(c,E,E.port/100);
+  enhance(c,E.shp/100);
+  return c;
+}
+function drawBase(E,cv){
+  const g=cv.getContext('2d'),rc=editRect(E);
+  g.fillStyle='#fff';g.fillRect(0,0,cv.width,cv.height);g.imageSmoothingQuality='high';
+  drawCrop(E,g,cv.width,cv.height);
+  if(E.wb)wbFix(cv);
+  if(E.auto||E.bright)applyLevels(cv,E.auto?E.lo:0,E.auto?E.gain:1,E.bright);
+}
+function drawEdit(){
+  const E=S.edit,cv=$('#edcv');if(!E||!cv)return;
+  if(E.bgc&&E.bgk===bgKey(E)){cv.getContext('2d').drawImage(E.bgc,0,0);return}
+  drawBase(E,cv);
+}
+let raf=0;const redraw=()=>{cancelAnimationFrame(raf);raf=requestAnimationFrame(drawEdit);bgSoon()};
+function bindEdit(){
+  const cv=$('#edcv');if(!cv)return;
+  const rt=$('#rot');
+  if(rt)rt.oninput=()=>{S.edit.fine=+rt.value;applyRot(S.edit)};
+  const pt=$('#port');
+  if(pt){pt.oninput=()=>{S.edit.port=+pt.value;redraw()};pt.onchange=()=>{S.rules.port=+pt.value;saveRules()}}
+  const sh=$('#shp');
+  if(sh){sh.oninput=()=>{S.edit.shp=+sh.value;redraw()};sh.onchange=()=>{S.rules.shp=+sh.value;saveRules()}}
+  const wb=$('#wb'),bs=$('#bgsel');
+  if(bs)bs.value=S.edit.bg;
+  if(wb)wb.onchange=()=>{S.edit.wb=wb.checked;S.rules.wb=wb.checked;saveRules();redraw()};
+  if(bs)bs.onchange=()=>{S.edit.bg=bs.value;S.rules.bg=bs.value;saveRules();S.edit.bgc=null;redraw();bgSoon(0)};
+  const ptr=new Map();let d0=0,z0=1;
+  cv.addEventListener('pointerdown',e=>{
+    cv.setPointerCapture(e.pointerId);ptr.set(e.pointerId,{x:e.clientX,y:e.clientY});
+    if(ptr.size===2){const [a,b]=[...ptr.values()];d0=Math.hypot(a.x-b.x,a.y-b.y);z0=S.edit.zoom}
+  });
+  cv.addEventListener('pointermove',e=>{
+    const p=ptr.get(e.pointerId);if(!p||!S.edit)return;
+    const E=S.edit;
+    if(ptr.size===1){
+      const k=(E.cw0/E.zoom)/cv.clientWidth;
+      const r=(E.rot||0)*Math.PI/180,co=Math.cos(r),si=Math.sin(r),dx=e.clientX-p.x,dy=e.clientY-p.y;
+      E.cx-=(dx*co+dy*si)*k;E.cy-=(-dx*si+dy*co)*k;
+    }else if(ptr.size===2){
+      ptr.set(e.pointerId,{x:e.clientX,y:e.clientY});
+      const [a,b]=[...ptr.values()];
+      E.zoom=clamp(z0*Math.hypot(a.x-b.x,a.y-b.y)/(d0||1),1,4);
+      const z=$('#zoom');if(z)z.value=E.zoom;
+    }
+    ptr.set(e.pointerId,{x:e.clientX,y:e.clientY});
+    redraw();
+  });
+  const up=e=>ptr.delete(e.pointerId);
+  cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
+  cv.addEventListener('wheel',e=>{
+    e.preventDefault();const E=S.edit;E.zoom=clamp(E.zoom*(e.deltaY<0?1.06:.94),1,4);
+    const z=$('#zoom');if(z)z.value=E.zoom;redraw();
+  },{passive:false});
+}
+let SAVEQ=Promise.resolve();
+const bgSave=fn=>{SAVEQ=SAVEQ.then(fn).catch(()=>{});return SAVEQ};
+const closeSrc=E=>{if(E&&!E.bgHold&&E.src&&E.src.close){try{E.src.close()}catch(e){}}};
+async function savePhotoBlob(sid,blob,flags=[],ex={}){
+  const old=S.photos.get(sid);if(old&&old.url)URL.revokeObjectURL(old.url);
+  const ts=Date.now(),rec={blob,url:URL.createObjectURL(blob),ts,flags,orig:ex.orig,ed:ex.ed},E=ex.E;
+  S.photos.set(sid,rec);
+  if(E)E.bgHold=true;
+  await checkPhoto(sid,ex.dims);
+  /* Ağır işler (orijinal kopya + veritabanı) arka planda; arayüz beklemez */
+  bgSave(async()=>{
+    const live=()=>{const c=S.photos.get(sid);return !!c&&c.ts===ts};
+    try{
+      if(live())await dbPut('photos',{studentId:sid,blob,ts,flags,orig:rec.orig,ed:rec.ed});
+      if(E&&live()){
+        const x=await keep(E);
+        if(x.orig&&live()){rec.orig=x.orig;rec.ed=x.ed;await dbPut('photos',{studentId:sid,blob,ts,flags,orig:x.orig,ed:x.ed})}
+      }
+    }finally{if(E){E.bgHold=false;closeSrc(E)}}
+  });
+}
+async function keep(E){
+  if(S.rules.keepOrig===false||E.noOrig)return {};
+  try{
+    if(!E.origB){
+      const k=Math.min(1,2400/Math.max(E.sw,E.sh)),c=document.createElement('canvas');c.width=Math.round(E.sw*k);c.height=Math.round(E.sh*k);
+      const g=c.getContext('2d');g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';g.drawImage(E.src,0,0,c.width,c.height);E.origB=await toBlob(c,.92);
+    }
+    const b=E.box;
+    return {orig:E.origB,ed:{cx:E.cx/E.sw,cy:E.cy/E.sh,zoom:E.zoom,auto:E.auto,bright:E.bright,wb:E.wb,shp:E.shp,port:E.port,bg:E.bg,r90:E.r90||0,fine:E.fine||0,rot:E.rot||0,box:b?{x:b.x/E.sw,y:b.y/E.sh,w:b.width/E.sw,h:b.height/E.sh}:null}};
+  }catch(e){return {}}
+}
+async function recrop(sid){
+  const s=getStu(sid),p=S.photos.get(sid);if(!s||!p)return;
+  let bm;try{bm=await createImageBitmap(p.orig||p.blob)}catch(e){return toast('Fotoğraf açılamadı')}
+  const sw=bm.width,sh=bm.height,ar=S.rules.w/S.rules.h,ed=p.orig&&p.ed;
+  const E={sid,src:bm,sw,sh,ar,cw0:Math.min(sw,sh*ar),cx:sw/2,cy:sh/2,zoom:1,auto:false,bright:0,lo:0,gain:1,msg:'Kırpmayı sürükleyip yakınlaştırarak ayarlayın.',wb:false,shp:0,port:0,bg:'none',flags:(p.flags||[]).slice(),box:null,found:true};
+  if(ed){
+    Object.assign(E,{cx:ed.cx*sw,cy:ed.cy*sh,zoom:ed.zoom,auto:ed.auto,bright:ed.bright,wb:ed.wb,shp:ed.shp,port:ed.port,bg:ed.bg,r90:ed.r90||0,fine:ed.fine||0,rot:ed.rot||0,origB:p.orig});
+    if(ed.box)E.box={x:ed.box.x*sw,y:ed.box.y*sh,width:ed.box.w*sw,height:ed.box.h*sh};
+  }else{E.noOrig=true;E.msg='Bu fotoğraf eski sürümle kaydedildi, yalnızca küçük hali var. En iyi sonuç için yeniden çekmeniz önerilir.'}
+  setParams(E);
+  const v=S.view;S.edit=E;S.view={name:'edit',classId:s.classId,studentId:sid,recrop:true,only:v.only,back:v.name==='missing'?'missing':v.name==='review'?'review':'class'};
+  render();
+}
+async function openEditor(src,sw,sh){
+  const sid=S.view.studentId;
+  const E=await makeEdit(src,sw,sh,sid);
+  pauseCam();clearTimeout(S.camT);S.camT=setTimeout(()=>{if(S.view.name==='edit')stopCam()},90000);
+  S.edit=E;S.view.name='edit';render();
+  if(S.autoSave){S.autoSave=false;if(sid&&E.found&&!E.blurry)setTimeout(saveEdit,60)}
+}
+
+/* ---------- Kamera ---------- */
+function pauseCam(){LIVE.on=false;LIVE.gen++;LIVE.box=null;LIVE.rect=null}
+let camSeq=0,wakeLock=null;
+async function takeWake(){
+  try{if(navigator.wakeLock&&!wakeLock){const w=await navigator.wakeLock.request('screen');wakeLock=w;w.addEventListener('release',()=>{if(wakeLock===w)wakeLock=null})}}catch(e){}
+}
+function dropWake(){try{if(wakeLock){const w=wakeLock;wakeLock=null;const r=w.release();if(r&&r.catch)r.catch(()=>{})}}catch(e){}}
+function dropStream(){if(S.stream){S.stream.getTracks().forEach(t=>t.stop());S.stream=null}S.torch=false}
+function stopCam(){camSeq++;clearTimeout(S.camT);pauseCam();dropStream();dropWake()}
+async function meter(tr,x,y,focus){
+  /* Odak ve pozlama ölçüm noktasını ayarlar (Chrome/Android destekler; desteklemeyen cihazda sessizce yok sayılır) */
+  try{await tr.applyConstraints({advanced:[{pointsOfInterest:[{x:clamp(x,0,1),y:clamp(y,0,1)}]}]})}catch(e){}
+  if(!focus)return;
+  try{
+    const c=tr.getCapabilities?tr.getCapabilities():{};
+    if(Array.isArray(c.focusMode)&&c.focusMode.includes('single-shot')){
+      await tr.applyConstraints({advanced:[{focusMode:'single-shot'}]});
+      setTimeout(()=>{try{if(Array.isArray(c.focusMode)&&c.focusMode.includes('continuous'))tr.applyConstraints({advanced:[{focusMode:'continuous'}]})}catch(e){}},1600);
+    }
+  }catch(e){}
+}
+function tapFocus(e){
+  const v=$('#cam'),wrap=$('#camwrap'),tr=S.stream&&S.stream.getVideoTracks()[0];
+  if(!v||!wrap||!tr||!wrap.classList.contains('live'))return;
+  const r=wrap.getBoundingClientRect();
+  let x=(e.clientX-r.left)/r.width,y=(e.clientY-r.top)/r.height;
+  const ring=$('#focusring');
+  if(ring){ring.style.left=(x*100)+'%';ring.style.top=(y*100)+'%';ring.classList.remove('go');void ring.offsetWidth;ring.classList.add('go')}
+  if(v.classList.contains('mirror'))x=1-x;
+  LIVE.tapT=performance.now();
+  meter(tr,x,y,true);
+}
+function initExposure(tr){
+  const row=$('#expRow'),sl=$('#exp'),ev=$('#expv');if(!row||!sl)return;
+  let c=null;try{c=tr.getCapabilities&&tr.getCapabilities()}catch(e){}
+  const ec=c&&c.exposureCompensation;
+  if(!ec||ec.min===ec.max){row.hidden=true;return}
+  sl.min=ec.min;sl.max=ec.max;sl.step=ec.step||.1;
+  let cur=0;try{cur=tr.getSettings().exposureCompensation||0}catch(e){}
+  sl.value=cur;if(ev)ev.textContent=(+cur).toFixed(1);row.hidden=false;
+  sl.oninput=()=>{const v=+sl.value;if(ev)ev.textContent=v.toFixed(1);try{tr.applyConstraints({advanced:[{exposureCompensation:v}]})}catch(e){}};
+}
+function initTorch(tr){
+  const b=$('#torchBtn');if(!b)return;
+  let ok=false;try{const c=tr.getCapabilities&&tr.getCapabilities();ok=!!(c&&c.torch)}catch(e){}
+  b.hidden=!ok;b.textContent='Fener: '+(S.torch?'açık':'kapalı');
+}
+async function startCam(){
+  /* Aynı anda birden çok başlatma (render + görünürlük olayı) kamerayı açık bırakmasın diye sıra numarası */
+  const my=++camSeq;
+  clearTimeout(S.camT);pauseCam();
+  const wrap=$('#camwrap'),v=$('#cam');
+  if(!wrap||!v)return;
+  try{
+    if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw new Error('desteklenmiyor');
+    const warm=S.stream&&S.stream.getVideoTracks().some(t=>t.readyState==='live');
+    if(!warm){
+      dropStream();
+      const st=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:S.rules.facing},width:{ideal:1920},height:{ideal:1920},frameRate:{ideal:30}},audio:false});
+      if(my!==camSeq){st.getTracks().forEach(t=>t.stop());return}
+      S.stream=st;
+    }
+    if(!v.isConnected||S.view.name!=='capture'){if(S.view.name!=='edit')stopCam();return}
+    v.srcObject=S.stream;
+    const tr=S.stream.getVideoTracks()[0],fm=tr.getSettings().facingMode;
+    v.classList.toggle('mirror',fm?fm==='user':S.rules.facing==='user');
+    if(!warm)try{await tr.applyConstraints({advanced:[{focusMode:'continuous'},{exposureMode:'continuous'},{whiteBalanceMode:'continuous'}]})}catch(e){}
+    await v.play().catch(()=>{});
+    if(my!==camSeq)return;
+    const fit=()=>{if(v.videoWidth)wrap.style.setProperty('--vr',v.videoWidth/v.videoHeight)};
+    if(!v.videoWidth)await new Promise(r=>{v.onloadedmetadata=r;setTimeout(r,1500)});
+    if(my!==camSeq)return;
+    if(!v.isConnected||S.view.name!=='capture'){if(S.view.name!=='edit')stopCam();return}
+    fit();v.onresize=fit;
+    wrap.classList.add('live');
+    initTorch(tr);initExposure(tr);wrap.onpointerdown=tapFocus;takeWake();
+    setChip('Yüz aranıyor…','warn');
+    liveLoop();
+  }catch(e){
+    if(my!==camSeq)return;
+    const m=$('#camerr'),nm=e&&e.name;
+    const why=nm==='NotAllowedError'||nm==='SecurityError'?'Kamera izni verilmemiş. Telefon Ayarları > Uygulamalar > Okul Foto > İzinler bölümünden kamerayı açın.'
+      :nm==='NotFoundError'||nm==='OverconstrainedError'?'Bu cihazda uygun kamera bulunamadı.'
+      :nm==='NotReadableError'?'Kamera başka bir uygulama tarafından kullanılıyor olabilir.':'Kamera açılamadı.';
+    if(m)m.innerHTML=esc(why)+'<br>Alttaki “Telefon kamerasıyla çek” düğmesini kullanabilirsiniz.';
+  }
+}
+async function shoot(auto){
+  auto=auto===true;
+  if(LIVE.busy)return;
+  const v=$('#cam');
+  if(!v||!v.videoWidth)return toast('Kamera henüz hazır değil');
+  LIVE.busy=true;setChip('Fotoğraf işleniyor…','ok');
+  try{
+    const box=LIVE.box,vw=v.videoWidth,vh=v.videoHeight,w=$('#camwrap');
+    if(w){w.classList.add('flash');setTimeout(()=>w.classList.remove('flash'),300)}
+    if(navigator.vibrate)try{navigator.vibrate(18)}catch(_){}
+    let bm=null;const tr=S.stream&&S.stream.getVideoTracks()[0];
+    if(tr&&'ImageCapture' in window){
+      try{
+        const ic=new ImageCapture(tr),opt={};
+        try{const cp=await ic.getPhotoCapabilities(),mw=cp.imageWidth&&cp.imageWidth.max,mh=cp.imageHeight&&cp.imageHeight.max;
+          if(Array.isArray(cp.fillLightMode)&&cp.fillLightMode.includes('off'))opt.fillLightMode='off';
+          if(mw&&mh){const k=Math.min(1,2560/Math.max(mw,mh));opt.imageWidth=Math.round(mw*k);opt.imageHeight=Math.round(mh*k)}}catch(e){}
+        bm=await createImageBitmap(await ic.takePhoto(opt),{imageOrientation:'from-image'});
+        if(Math.abs(bm.width/bm.height-vw/vh)>.08){bm.close();bm=null}
+        else{const k=bm.width/vw;S.hint=box?{x:box.x*k,y:box.y*k,width:box.width*k,height:box.height*k}:null}
+      }catch(e){bm=null}
+    }
+    if(!bm){
+      let bs=-1;
+      for(let i=0;i<3;i++){
+        const c=document.createElement('canvas');c.width=vw;c.height=vh;c.getContext('2d').drawImage(v,0,0);
+        const s=sharp(c,box);if(s>bs){bs=s;bm=c}
+        if(i<2)await sleep(70);
+      }
+      S.hint=box||null;
+    }
+    S.autoSave=auto||!!S.rules.quickSave;
+    await openEditor(bm,bm.width,bm.height);
+  }catch(e){console.error(e);toast('Fotoğraf işlenemedi. Tekrar deneyin')}
+  finally{LIVE.busy=false}
+}
+async function fromFile(file){
+  if(!file)return;
+  try{
+    const bm=await loadBitmap(file);
+    await openEditor(bm,bm.width,bm.height);
+  }catch(e){toast('Görüntü okunamadı')}
+}
+function dropPhoto(sid){const p=S.photos.get(sid);if(p&&p.url)URL.revokeObjectURL(p.url);S.photos.delete(sid);S.checks.delete(sid)}
+function ensureStudent(cid,no,roster){
+  let st=S.students.find(x=>x.classId===cid&&x.no===no);
+  if(!st){st={id:uid(),classId:cid,no,name:'',roster:!!roster};S.students.push(st);dbPut('students',st)}
+  return st;
+}
+function suggestNo(cid){
+  const l=clsStudents(cid),m=l.find(s=>!S.photos.has(s.id)&&s.roster);
+  if(m)return m.no;
+  const last=S.last[cid];
+  return last&&/^\d+$/.test(last)?String(parseInt(last,10)+1):'';
+}
+async function askNumber(cid){
+  for(;;){
+    const l=clsStudents(cid),miss=l.filter(s=>s.roster&&!S.photos.has(s.id)).map(s=>s.no);
+    const v=await form({title:'Öğrenci numarası',text:miss.length?`Eksik numaralar: ${miss.slice(0,12).join(', ')}${miss.length>12?'…':''}`:'Bu fotoğrafın dosya adı olacak (örn. 1234.jpg).',fields:[{name:'no',label:'Numara',value:suggestNo(cid),inputmode:'numeric',max:12}],ok:'Kaydet'});
+    if(!v)return null;
+    const no=cleanNo(v.no);
+    if(!no){toast('Geçerli bir numara girin');continue}
+    const ex=l.find(x=>x.no===no);
+    if(ex&&S.photos.has(ex.id)){
+      const ok=await form({title:`No ${no} için fotoğraf var`,text:'Mevcut fotoğraf yenisiyle değiştirilsin mi?',ok:'Değiştir',danger:true});
+      if(!ok)continue;
+    }else{
+      const c=getCls(cid),p=c?prog(c):null;
+      if(p&&p.hasR&&!(ex&&ex.roster)){
+        if(!await form({title:`No ${no} listede yok`,text:'Bu numara sınıfın numara listesinde bulunmuyor. Yine de eklensin mi?',ok:'Ekle'}))continue;
+      }else if(p&&p.size&&p.done>=p.size&&!(ex&&ex.roster)){
+        if(!await form({title:'Mevcut sayıya ulaşıldı',text:`Sınıf mevcudu ${p.size} ve ${p.done} fotoğraf zaten çekildi. Yine de eklensin mi?`,ok:'Ekle'}))continue;
+      }
+    }
+    return no;
+  }
+}
+async function saveEdit(){
+  const E=S.edit;if(!E||E.saving||E.asking)return;
+  const cid=S.view.classId,back=S.view.back,chain=S.view.chain;
+  let st=S.view.studentId?getStu(S.view.studentId):null,created=false;
+  if(!st){
+    E.asking=true;
+    let no;try{no=S.view.imp?S.view.impNo:await askNumber(cid)}finally{E.asking=false}
+    if(!no)return;
+    created=!S.students.some(x=>x.classId===cid&&x.no===no);
+    st=ensureStudent(cid,no,false);
+  }
+  if(E.saving)return;E.saving=true;
+  const btn=$('#saveBtn'),btxt=btn&&btn.textContent;if(btn){btn.disabled=true;btn.textContent='Kaydediliyor…'}
+  let blob;
+  try{
+    const cv=await finalAsync(E);blob=await encode(cv);
+    await savePhotoBlob(st.id,blob,E.flags,{E,dims:[cv.width,cv.height]});
+  }catch(err){
+    console.error(err);E.saving=false;
+    if(created&&!S.photos.has(st.id)){S.students=S.students.filter(x=>x.id!==st.id);dbDel('students',st.id)}
+    const b2=$('#saveBtn');if(b2){b2.disabled=false;b2.textContent=btxt||'Kaydet'}
+    toast('Fotoğraf kaydedilemedi. Tekrar deneyin');return;
+  }
+  S.last[cid]=st.no;
+  S.edit=null;
+  const c=S.checks.get(st.id),kb=(blob.size/1024).toFixed(1);
+  const msg=`No ${st.no} kaydedildi · ${kb} KB${c&&!c.ok?' · kurala uymuyor':''}`;
+  if(S.view.imp){S.imp.saved++;S.view={name:'import',classId:cid};toast(msg);impNext();return}
+  if(S.view.recrop){S.view=back==='missing'?{name:'missing'}:back==='review'?{name:'review',classId:cid,only:S.view.only}:{name:'class',classId:cid};toast(msg);render();return}
+  if(back==='missing'){S.view={name:'missing'};toast(msg);render();return}
+  if(chain){
+    const nx=nextMissing(st.id);
+    if(nx){toast(msg);openCapture(cid,nx.id,'class',true);return}
+    S.view={name:'class',classId:cid};toast('Eksik fotoğraf kalmadı');render();return;
+  }
+  if(S.view.studentId){S.view={name:'class',classId:cid};toast(msg);render();return}
+  toast(msg);openCapture(cid,null,'class',false);
+}
+
+/* ---------- Arayüz yardımcıları ---------- */
+let toastT=null;
+function toast(msg){
+  document.querySelectorAll('.toast').forEach(x=>x.remove());
+  const t=document.createElement('div');t.className='toast';t.textContent=msg;t.setAttribute('role','status');
+  document.body.appendChild(t);clearTimeout(toastT);toastT=setTimeout(()=>t.remove(),2600);
+}
+function overlay(inner){
+  const o=document.createElement('div');o.className='ov';o.innerHTML=inner;document.body.appendChild(o);
+  return o;
+}
+function form({title,fields=[],text='',ok='Kaydet',danger=false}){
+  return new Promise(res=>{
+    const f=fields.map(x=>{
+      if(x.type==='textarea')return `<label class="fld"><span>${esc(x.label)}</span><textarea name="${x.name}" placeholder="${esc(x.ph||'')}">${esc(x.value||'')}</textarea>${x.hint?`<small class="hint">${esc(x.hint)}</small>`:''}</label>`;
+      return `<label class="fld"><span>${esc(x.label)}</span><input type="${x.type||'text'}" name="${x.name}" value="${esc(x.value||'')}" ${x.inputmode?`inputmode="${x.inputmode}"`:''} autocomplete="off" ${x.max?`maxlength="${x.max}"`:''}></label>`;
+    }).join('');
+    const o=overlay(`<form class="sheet"><h2>${esc(title)}</h2>${text?`<p>${esc(text)}</p>`:''}${f}<div class="rowflex"><button type="button" class="btn" data-x="no">Vazgeç</button><button class="btn ${danger?'danger':'primary'}">${esc(ok)}</button></div></form>`);
+    const fm=o.querySelector('form');
+    const close=v=>{o.remove();res(v)};
+    fm.addEventListener('submit',e=>{e.preventDefault();const d={};new FormData(fm).forEach((v,k)=>d[k]=String(v));close(d)});
+    fm.querySelector('[data-x]').onclick=()=>close(null);
+    o.addEventListener('click',e=>{if(e.target===o)close(null)});
+    const first=fm.querySelector('input,textarea');if(first){first.focus();if(first.select&&first.tagName==='INPUT')first.select()}
+  });
+}
+function sheet(title,html,actions){
+  return new Promise(res=>{
+    const o=overlay(`<div class="sheet"><h2>${esc(title)}</h2>${html}<div class="stack" style="margin-top:12px">${actions.map((a,i)=>`<button class="btn ${a.cls||''}" data-i="${i}">${esc(a.label)}</button>`).join('')}<button class="btn ghost" data-i="-1">Kapat</button></div></div>`);
+    o.addEventListener('click',e=>{
+      if(e.target===o){o.remove();res()}
+      const b=e.target.closest('[data-i]');if(!b)return;
+      o.remove();const i=+b.dataset.i;if(i>=0)actions[i].fn();res();
+    });
+  });
+}
+
+/* ---------- Görünümler ---------- */
+function badge(sid){
+  const s=status(sid);
+  return s==='ok'?'<span class="badge ok">Tamam</span>':s==='bad'?'<span class="badge bad">Hatalı</span>':'<span class="badge miss">Eksik</span>';
+}
+function stuRow(s,showClass){
+  const p=S.photos.get(s.id);
+  const c=showClass?getCls(s.classId):null;
+  return `<div class="stu${S.sel&&S.sel.ids.has(s.id)?' sel':''}" data-act="row" data-id="${s.id}">
+    <span class="ck">✓</span>
+    <div class="th" style="width:48px;height:62px">${p?`<img src="${p.url}" alt="">`:'foto'}</div>
+    <div class="m"><div class="no num">No ${esc(s.no)}</div><div class="nm">${c?esc(c.name)+' · ':''}${p?'Fotoğraf çekildi':'Fotoğraf bekleniyor'}</div></div>
+    ${badge(s.id)}
+    <button class="btn sm icon" data-act="more" data-id="${s.id}" aria-label="Seçenekler">⋯</button>
+  </div>`;
+}
+const LOGO='<svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" fill="#0b5d45"/><rect x="16" y="10" width="32" height="42" rx="5" fill="#fff"/><circle cx="32" cy="27" r="7" fill="#0b5d45"/><path d="M19 49c1-9 6-13 13-13s12 4 13 13z" fill="#0b5d45"/><circle cx="32" cy="57" r="2.5" fill="#fff"/></svg>';
+async function deleteClasses(ids){
+  const list=S.classes.filter(c=>ids.has(c.id));if(!list.length)return false;
+  const np=list.reduce((a,c)=>a+clsStudents(c.id).filter(s=>S.photos.has(s.id)).length,0);
+  const ok=await form({title:list.length===1?'Sınıf silinsin mi?':`${list.length} sınıf silinsin mi?`,text:`${list.map(c=>c.name).join(', ')} içindeki ${np} fotoğraf kalıcı olarak silinir. Önce yedek almanız önerilir.`,ok:'Sil',danger:true});
+  if(!ok)return false;
+  for(const c of list){
+    for(const s of clsStudents(c.id)){dropPhoto(s.id);await dbDel('students',s.id);await dbDel('photos',s.id)}
+    S.students=S.students.filter(s=>s.classId!==c.id);S.classes=S.classes.filter(x=>x.id!==c.id);await dbDel('classes',c.id);
+  }
+  return true;
+}
+function prog(c){
+  /* mevcut = sınıf mevcudu (isteğe bağlı), numara listesi varsa onunla birlikte değerlendirilir */
+  const l=clsStudents(c.id),st=stats(l),hasR=l.some(x=>x.roster),done=st.ok+st.bad,size=+c.size||0;
+  const unk=size?Math.max(0,size-l.length):0;
+  return {st,hasR,done,size,unk,total:Math.max(l.length,size),miss:st.miss+unk,over:size&&done>size?done-size:0};
+}
+function statLine(list,c){
+  if(c){
+    const p=prog(c);
+    if(p.hasR||p.size){
+      let t=`${p.done}/${p.total} tamamlandı · ${p.miss?p.miss+' eksik':'eksik yok'}`;
+      if(p.st.bad)t+=` · ${p.st.bad} hatalı`;
+      if(p.over)t+=` · mevcut ${p.over} fazla`;
+      return t;
+    }
+  }
+  const st=stats(list),hasR=list.some(x=>x.roster);
+  const done=st.ok+st.bad;
+  if(!st.total)return 'Henüz fotoğraf yok';
+  let t=hasR?`${done}/${st.total} tamamlandı · ${st.miss} eksik`:`${done} fotoğraf`;
+  if(st.bad)t+=` · ${st.bad} hatalı`;
+  return t;
+}
+function progBar(c){
+  const p=prog(c);if(!p.total)return '';
+  return `<div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="${p.total}" aria-valuenow="${p.done}" aria-label="Tamamlanan fotoğraf"><i class="g" style="width:${Math.round(p.st.ok*100/p.total)}%"></i><i class="r" style="width:${Math.round(p.st.bad*100/p.total)}%"></i></div>`;
+}
+function vHome(){
+  const all=stats(S.students);
+  const cls=S.classes.slice().sort((a,b)=>a.name.localeCompare(b.name,'tr',{numeric:true}));
+  let h=`<header class="top"><div class="brand">${LOGO}<h1>Okul Foto<span class="sub">${all.ok+all.bad} fotoğraf · ${S.classes.length} sınıf · v${APP_VERSION}</span></h1></div>
+    <button class="btn icon" data-act="settings" aria-label="Ayarlar">⚙</button></header>`;
+  if(S.volatile)h+=`<div class="banner">Bu tarayıcıda kalıcı depolama açılamadı. Sayfayı kapatırsanız veriler silinir; ZIP olarak dışa aktarın.</div>`;
+  if(!cls.length){
+    h+=`<div class="empty" style="padding-bottom:4px"><b>Hoş geldiniz</b>e-Okul için öğrenci fotoğraflarını birkaç adımda hazırlayın.</div>
+    <ol class="steps"><li><span><b>Sınıf oluşturun</b><br><span class="hint">Her sınıf ayrı bir klasör olur.</span></span></li>
+    <li><span><b>Fotoğrafı çekin</b><br><span class="hint">Yüzü ortalayın, uygulama e-Okul ölçüsüne getirir.</span></span></li>
+    <li><span><b>Numarayı girin</b><br><span class="hint">Dosya öğrenci numarasıyla kaydedilir (1234.jpg).</span></span></li>
+    <li><span><b>ZIP olarak aktarın</b><br><span class="hint">Sınıf klasörleriyle e-Okul’a yüklemeye hazır.</span></span></li></ol>`;
+  }else{
+    h+=`<div class="stack">`+cls.map(c=>{
+      const l=clsStudents(c.id),st=stats(l),pr=prog(c);
+      const pg=pr.total?Math.round(st.ok*100/pr.total):0,pb=pr.total?Math.round(st.bad*100/pr.total):0;
+      return `<button class="card cls${S.sel&&S.sel.ids.has(c.id)?' sel':''}" data-act="openClass" data-id="${c.id}"><div class="t"><span style="display:flex;gap:10px;align-items:center;min-width:0"><span class="ck">✓</span><span class="n">${esc(c.name)}</span></span><span class="c num">${st.ok+st.bad}</span></div>
+        <div class="c">${statLine(l,c)}</div>
+        <div class="bar"><i class="g" style="width:${pg}%"></i><i class="r" style="width:${pb}%"></i></div></button>`;
+    }).join('')+`</div>`;
+  }
+  h+=`<div class="rowflex" style="margin-top:16px"><button class="btn primary big" data-act="addClass">+ Sınıf ekle</button></div>`;
+  const unkAll=S.classes.reduce((a,c)=>a+prog(c).unk,0);
+  if(all.total||unkAll){
+    h+=`<div class="rowflex" style="margin-top:8px">${(all.miss+all.bad+unkAll)?`<button class="btn" data-act="missing">Eksik / hatalı (${all.miss+all.bad+unkAll})</button>`:''}<button class="btn" data-act="zipAll">Tümünü dışa aktar</button></div>`;
+  }
+  if(cls.length)h+=tip('Birden fazla sınıfı seçmek için bir sınıfa basılı tutun.');
+  return h;
+}
+function classListHtml(cid){
+  const list=clsStudents(cid),f=S.filter,q=S.q.trim();
+  const shown=list.filter(s=>(f==='all'?true:f==='miss'?status(s.id)==='miss':status(s.id)==='bad')&&(!q||s.no.includes(q)));
+  if(!list.length)return `<div class="empty"><b>Bu sınıfta fotoğraf yok</b>“Fotoğraf çek” ile başlayın. Her fotoğraftan sonra öğrenci numarası sorulur.</div>`;
+  if(!shown.length)return `<div class="empty"><b>Sonuç yok</b>Bu filtre ve aramada gösterilecek kayıt yok.</div>`;
+  return `<div class="stack">${shown.map(s=>stuRow(s)).join('')}</div>`;
+}
+function vClass(){
+  const c=getCls(S.view.classId);if(!c){S.view={name:'home'};return vHome()}
+  const list=clsStudents(c.id),st=stats(list),hasR=list.some(x=>x.roster);
+  if(S.filter==='miss'&&!hasR)S.filter='all';
+  const f=S.filter;
+  const pr=prog(c);
+  let h=`<header class="top"><button class="btn icon" data-act="home" aria-label="Geri">‹</button><h1>${esc(c.name)}<span class="sub num">${statLine(list,c)}</span></h1><button class="btn icon" data-act="classMenu" aria-label="Sınıf seçenekleri">⋯</button></header>`;
+  h+=progBar(c);
+  if(pr.unk&&!pr.hasR)h+=`<p class="hint" style="margin:6px 0 0">Mevcut ${pr.size} kişi, ${pr.done} fotoğraf çekildi. Eksik numaraları takip etmek için sınıf menüsünden numara listesi ekleyebilirsiniz.</p>`;
+  h+=`<div class="stack" style="margin-top:10px"><button class="btn primary big" data-act="newShot">📷 Fotoğraf çek</button>
+  <div class="rowflex">${st.miss?`<button class="btn" data-act="shootNext">Eksikleri sırayla çek</button>`:''}<label class="btn" style="text-align:center">Galeriden aktar<input id="fileBatch" type="file" accept="image/*" multiple hidden></label></div></div>`;
+  if(list.length){
+    h+=`<div class="tabs" role="group" aria-label="Filtre"><button data-act="filter" data-f="all" aria-pressed="${f==='all'}">Tümü ${list.length}</button>${hasR?`<button data-act="filter" data-f="miss" aria-pressed="${f==='miss'}">Eksik ${st.miss}</button>`:''}<button data-act="filter" data-f="bad" aria-pressed="${f==='bad'}">Hatalı ${st.bad}</button></div>`;
+    h+=`<input id="q" class="search" type="search" inputmode="numeric" placeholder="Numara ara" value="${esc(S.q)}" aria-label="Numara ara">`;
+  }
+  h+=`<div id="list" style="margin-top:10px">${classListHtml(c.id)}</div>`;
+  h+=`<div class="rowflex" style="margin-top:16px"><button class="btn" data-act="review" ${st.ok+st.bad?'':'disabled'}>Kontrol ekranı</button><button class="btn" data-act="exportClass" ${st.ok+st.bad?'':'disabled'}>Dışa aktar (ZIP / PDF)</button></div>`;
+  h+=`<button class="btn danger" style="margin-top:14px;width:100%" data-act="deleteClass">Sınıfı sil</button>`;
+  if(list.length)h+=tip('Bir fotoğrafa basılı tutarak seçin; yalnızca seçilenleri ZIP alın. Satırdaki ⋯ ile kırpmayı düzenleyin, yeniden çekin veya numarayı değiştirin.');
+  return h;
+}
+function vMissing(){
+  let h=`<header class="top"><button class="btn icon" data-act="home" aria-label="Geri">‹</button><h1>Eksik ve hatalı fotoğraflar</h1></header>`;
+  let any=false;
+  for(const c of S.classes.slice().sort((a,b)=>a.name.localeCompare(b.name,'tr',{numeric:true}))){
+    const l=clsStudents(c.id).filter(s=>status(s.id)!=='ok'),p=prog(c);
+    if(!l.length&&!p.unk)continue;any=true;
+    h+=`<div class="group">${esc(c.name)} · ${p.size||p.hasR?`${p.done}/${p.total} tamamlandı`:`${l.length}`}</div>`;
+    if(p.unk)h+=`<p class="hint" style="margin:0 0 6px">Numarası belli olmayan ${p.unk} öğrenci daha çekilecek (mevcut ${p.size}).</p>`;
+    if(l.length)h+=`<div class="stack">${l.map(s=>stuRow(s)).join('')}</div>`;
+  }
+  if(!any)h+=`<div class="empty"><b>Hepsi tamam</b>Eksik ya da hatalı fotoğraf yok.</div>`;
+  return h;
+}
+function vCapture(){
+  const c=getCls(S.view.classId);if(!c){S.view={name:'home'};return vHome()}
+  const s=S.view.studentId?getStu(S.view.studentId):null,r=S.rules;
+  const l=clsStudents(c.id);
+  const sub=s?`No ${esc(s.no)} için çekim`:`${statLine(l,c)}`;
+  return `<header class="top"><button class="btn icon" data-act="backFromCam" aria-label="Geri">‹</button><h1>${esc(c.name)}<span class="sub">${sub}</span></h1></header>
+  ${progBar(c)}
+  <div class="camwrap cam" id="camwrap" style="--vr:.75;margin-top:8px">
+    <video id="cam" playsinline muted autoplay></video>
+    <div class="frame" id="frame" data-s="warn"><i class="oval"></i></div>
+    <i class="focusring" id="focusring"></i>
+    <div class="chip" id="chip" data-s="warn" role="status" aria-live="polite">Yüz aranıyor…</div>
+    <div class="camerr" id="camerr">Kamera açılıyor…</div>
+  </div>
+  <p class="hint" style="text-align:center">${s?'':'Fotoğraftan sonra öğrenci numarası sorulacak. '}Çerçeve fotoğrafa girecek alanı gösterir. Yeşil olunca çekin. Odaklamak için görüntüye dokunun.</p>
+  <label class="fld" id="expRow" hidden><span>Pozlama <b id="expv">0</b></span><input id="exp" type="range" min="-2" max="2" step="0.1" value="0"></label>
+  <div class="capbar">
+    <label class="btn">Telefon kamerasıyla çek<input id="fileCam" type="file" accept="image/*" capture="${r.facing==='user'?'user':'environment'}" hidden></label>
+    <button class="shutter" data-act="shoot" aria-label="Fotoğraf çek"></button>
+    <label class="btn">Galeriden seç<input id="fileGal" type="file" accept="image/*" hidden></label>
+  </div>
+  <div class="rowflex" style="margin-top:12px"><button class="btn" data-act="flip">Kamerayı çevir (ön/arka)</button><button class="btn" data-act="autoToggle">Otomatik çekim: ${r.autoShoot?'açık':'kapalı'}</button><button class="btn" id="torchBtn" data-act="torch" hidden>Fener: kapalı</button><button class="btn" data-act="photoSheet">Fotoğraf ayarı: ${r.w}×${r.h}</button></div>`;
+}
+function vReview(){
+  const c=getCls(S.view.classId);if(!c){S.view={name:'home'};return vHome()}
+  const list=clsStudents(c.id).filter(s=>S.photos.has(s.id)),ar=S.rules.w/S.rules.h,only=!!S.view.only;
+  const fl=s=>status(s.id)==='bad'?['Kurala uymuyor']:(S.photos.get(s.id).flags||[]);
+  const warn=list.filter(s=>fl(s).length),items=only?warn:list;
+  return `<header class="top"><button class="btn icon" data-act="backClass" aria-label="Geri">‹</button><h1>${esc(c.name)}<span class="sub">Kontrol ekranı · ${warn.length} uyarılı</span></h1></header>
+  <div class="tabs"><button data-act="reviewAll" aria-pressed="${!only}">Tümü ${list.length}</button><button data-act="reviewWarn" aria-pressed="${only}">Uyarılı ${warn.length}</button></div>
+  ${items.length?`<div class="grid" style="--ar:${ar}">${items.map(s=>{const f=fl(s),p=S.photos.get(s.id);return `<div class="gi ${f.length?(status(s.id)==='bad'?'bad':'warn'):'ok'}" data-act="row" data-id="${s.id}"><img src="${p.url}" alt="No ${esc(s.no)}"><button class="btn sm icon mo" data-act="more" data-id="${s.id}" aria-label="Seçenekler">⋯</button>${f.length?`<i>${esc(f[0])}</i>`:''}<b>No ${esc(s.no)}</b></div>`}).join('')}</div>`:'<div class="empty"><b>Gösterilecek fotoğraf yok</b></div>'}
+  ${tip('Uyarılı fotoğraflar renkli çerçeveyle işaretlenir. Düzeltmek için fotoğraftaki ⋯ düğmesini kullanın.')}`;
+}
+function vEdit(){
+  const E=S.edit,s=E&&E.sid?getStu(E.sid):null;
+  if(!E){S.view={name:'home'};return vHome()}
+  const r=S.rules,EW=clamp(Math.round(Math.min(innerWidth-28,612,innerHeight*.58*E.ar)*Math.min(1.5,window.devicePixelRatio||1)),399,640),H=Math.round(EW/E.ar);
+  return `<header class="top"><button class="btn icon" data-act="retake" aria-label="Geri">‹</button><h1>${s?`No ${esc(s.no)}`:'Yeni fotoğraf'}<span class="sub">Kırpmayı ayarlayın</span></h1></header>
+  <div class="camwrap live" id="edwrap" style="--ar:${E.ar}">
+    <canvas id="edcv" width="${EW}" height="${H}"></canvas>
+    <svg viewBox="0 0 100 ${100/E.ar}" preserveAspectRatio="none" aria-hidden="true"><ellipse cx="50" cy="${100/E.ar*.42}" rx="24" ry="${100/E.ar*.26}" fill="none" stroke="rgba(255,255,255,.75)" stroke-width=".7" stroke-dasharray="3 2"/></svg>
+  </div>
+  <p class="hint" style="text-align:center" id="edmsg">${esc(E.msg)} Kaydedilecek ölçü ${r.w}×${r.h} px.</p>
+  <label class="fld"><span>Yakınlaştırma</span><input id="zoom" type="range" min="1" max="4" step="0.01" value="${E.zoom}"></label>
+  <label class="fld"><span>Döndür <b id="rotv">${E.fine||0}°</b></span><input id="rot" type="range" min="-20" max="20" step="0.5" value="${E.fine||0}"></label>
+  <div class="rowflex"><button class="btn sm" data-act="rotL">↺ 90°</button><button class="btn sm" data-act="rotR">↻ 90°</button><button class="btn sm" data-act="rotAuto">Otomatik düzelt</button><button class="btn sm" data-act="rotReset">Sıfırla</button></div>
+  <details class="adj"><summary>Fotoğraf ayarları (isteğe bağlı)</summary>
+  <label class="fld"><span>Parlaklık</span><input id="bright" type="range" min="-40" max="40" step="1" value="${E.bright}"></label>
+  <label class="fld"><span>Yüz görünümü (yüz aydınlatma ve cilt düzeni)</span><input id="port" type="range" min="0" max="100" step="5" value="${E.port}"></label>
+  <label class="fld"><span>Netlik (düşük = doğal, yüksek = belirgin)</span><input id="shp" type="range" min="0" max="100" step="5" value="${E.shp}"></label>
+  <label class="chkrow"><input id="auto" type="checkbox" ${E.auto?'checked':''}><span>Otomatik ışık ve kontrast düzeltme</span></label>
+  <label class="chkrow"><input id="wb" type="checkbox" ${E.wb?'checked':''}><span>Renk dengesi (ten rengini koruyarak)</span></label>
+  <label class="fld"><span>Arka plan</span><select id="bgsel"><option value="none">Orijinal</option><option value="white">Beyaz</option><option value="gray">Açık gri</option></select></label>
+  </details>
+  <div class="rowflex edbar"><button class="btn" data-act="retake">${S.view.recrop?'İptal':'Tekrar çek'}</button><button class="btn primary" id="saveBtn" data-act="saveEdit">${s||S.view.imp?'Kaydet':'Devam: numara gir'}</button></div>
+  ${tip('Konumu parmakla sürükleyin, iki parmakla yakınlaştırın. “Fotoğraf ayarları” isteğe bağlıdır.')}`;
+}
+const APP_VERSION='3.9.3';
+async function showStorage(){
+  try{
+    const e=await navigator.storage.estimate(),el=$('#stor');if(!el||!e.quota)return;
+    const p=Math.max(0,Math.min(100,Math.round(e.usage/e.quota*100)));
+    el.innerHTML='<br>Depolama: '+mb(e.usage)+' MB kullanılıyor (cihaz payının %'+p+'’i)'+(p>=80?' · <b>dolmak üzere; yedek alıp yer açın</b>':'');
+  }catch(e){}
+}
+const CONTACT=''; /* Destek iletişimi (e-posta/telefon). Boş bırakılırsa "Hakkında" ekranında gösterilmez. */
+const tip=t=>S.rules.tips===false?'':`<p class="tip">${t}</p>`;
+const mb=b=>(b/1048576).toFixed(1).replace('.',',');
+const delivered=sid=>{const p=S.photos.get(sid),st=getStu(sid),c=st&&getCls(st.classId);return !!(p&&c&&c.deliveredAt&&p.ts<=c.deliveredAt)};
+function origStats(){
+  let n=0,bytes=0,all=0;
+  for(const [sid,p] of S.photos){if(!p.orig)continue;all+=p.orig.size;if(delivered(sid)){n++;bytes+=p.orig.size}}
+  return {n,bytes,all};
+}
+function vSettings(){
+  const r=S.rules,o=origStats(),dc=S.classes.filter(c=>c.deliveredAt).map(c=>esc(c.name)).join(', ');
+  return `<header class="top"><button class="btn icon" data-act="home" aria-label="Geri">‹</button><h1>Ayarlar</h1></header>
+  <div class="card"><h2 style="margin:0 0 4px;font-size:17px">e-Okul fotoğraf ayarları</h2>
+  <p class="hint" style="margin-top:0">Varsayılan: 133×171 px, 20–150 KB, JPEG. Okulunuzdaki e-Okul yükleme ekranında farklı bir değer yazıyorsa buradan değiştirin. Değiştirdiğiniz anda kayıtlı tüm fotoğraflar yeniden denetlenir. Çekimler ayarlanan ölçüye ve boyuta otomatik getirilir.</p>
+  <div class="hint" style="margin:6px 0 4px"><b>Hazır fotoğraf ayarları</b> (ölçü ve KB sınırı birlikte değişir):</div>
+  <div class="stack" style="margin-bottom:8px">${PRESETS.map(q=>{const on=r.w===133*q.k&&r.h===171*q.k;return `<button class="btn sm" data-act="sizePreset" data-k="${q.k}" aria-pressed="${on}" style="text-align:left">${q.name} · ${133*q.k}×${171*q.k} px · ${q.minKB}–${q.maxKB} KB${on?' ✓':''}</button>`}).join('')}</div>
+  <p class="hint" style="margin-top:0">Standart e-Okul ölçüsü 133×171 pikseldir. Daha büyük ölçüyü okul sisteminin kabul edip etmediğini önce tek bir fotoğrafla deneyin. Aşağıdaki kutulardan istediğiniz değeri elle de yazabilirsiniz.</p>
+  <button class="btn sm" data-act="rebuildAll" style="margin-bottom:10px">Kayıtlı fotoğrafları bu ayara göre yeniden oluştur</button>
+  <div class="grid2"><label class="fld"><span>Genişlik (px)</span><input type="number" inputmode="numeric" data-rule="w" value="${r.w}" min="20" max="4000"></label>
+  <label class="fld"><span>Yükseklik (px)</span><input type="number" inputmode="numeric" data-rule="h" value="${r.h}" min="20" max="4000"></label>
+  <label class="fld"><span>En az (KB)</span><input type="number" inputmode="numeric" data-rule="minKB" value="${r.minKB}" min="0"></label>
+  <label class="fld"><span>En çok (KB)</span><input type="number" inputmode="numeric" data-rule="maxKB" value="${r.maxKB}" min="1"></label></div>
+  <label class="chkrow"><input type="checkbox" data-rule="pad" ${r.pad?'checked':''}><span>Dosya alt sınırın altında kalırsa JPEG’e görünmeyen boşluk (yorum alanı) ekle. Görüntü değişmez.</span></label>
+  <label class="chkrow"><input type="checkbox" data-rule="numericNo" ${r.numericNo?'checked':''}><span>Öğrenci numarası yalnızca rakamlardan oluşsun</span></label>
+  <button class="btn sm" data-act="resetRules">e-Okul varsayılanına dön</button></div>
+  <div class="card" style="margin-top:12px"><h2 style="margin:0 0 8px;font-size:17px">Çekim ve dışa aktarma</h2>
+  <label class="fld"><span>Varsayılan kamera</span><select data-rule="facing"><option value="environment" ${r.facing==='environment'?'selected':''}>Arka kamera</option><option value="user" ${r.facing==='user'?'selected':''}>Ön kamera</option></select></label>
+  <label class="chkrow"><input type="checkbox" data-rule="autoLight" ${r.autoLight?'checked':''}><span>Otomatik ışık ve kontrast düzeltme (galeriden aktarımda da)</span></label>
+  <label class="chkrow"><input type="checkbox" data-rule="keepOrig" ${r.keepOrig!==false?'checked':''}><span>Orijinal fotoğrafı sakla: kırpmayı sonradan, kalite kaybı olmadan düzenlemeyi sağlar (öğrenci başına yaklaşık 0,3–0,6 MB yer kaplar).</span></label>
+  <label class="chkrow"><input type="checkbox" data-rule="autoShoot" ${r.autoShoot?'checked':''}><span>Otomatik çekim: yüz hazır ve kamera sabitken kendiliğinden çeker. Numara belliyse (eksikleri sırayla çekerken) kaydedip sıradaki öğrenciye geçer.</span></label>
+  <label class="chkrow"><input type="checkbox" data-rule="quickSave" ${r.quickSave?'checked':''}><span>Hızlı kayıt: sıralı çekimde (numara belliyken) deklanşöre basınca düzenleme ekranı açılmadan doğrudan kaydet. Yüz bulunmuş ve görüntü net ise geçerlidir.</span></label>
+  <label class="chkrow"><input type="checkbox" data-rule="asciiNames" ${r.asciiNames?'checked':''}><span>ZIP içindeki klasör adlarında Türkçe karakterleri çevir (ğ→g, ş→s…)</span></label>
+  <label class="chkrow"><input type="checkbox" data-rule="missingList" ${r.missingList?'checked':''}><span>ZIP’e EKSIK_LISTESI.csv ekle</span></label>
+  <label class="chkrow"><input type="checkbox" data-rule="tips" ${r.tips!==false?'checked':''}><span>Ekranlarda küçük kullanım ipuçlarını göster</span></label></div>
+  <div class="card" style="margin-top:12px"><h2 style="margin:0 0 4px;font-size:17px">Güvenlik</h2>
+  <p class="hint" style="margin-top:0">Fotoğraflar yalnızca bu cihazda saklanır; hiçbir sunucuya gönderilmez. PIN uygulamanın açılmasını engeller, cihaz belleğini şifrelemez. Dışa aktardığınız ZIP/PDF dosyalarını da güvenli yerde tutun.</p>
+  <div class="rowflex"><button class="btn" data-act="setPin">${S.pin?'PIN’i değiştir':'PIN koy'}</button>${S.pin?'<button class="btn" data-act="clearPin">PIN’i kaldır</button><button class="btn" data-act="lockNow">Şimdi kilitle</button>':''}</div></div>
+  <div class="card" style="margin-top:12px"><h2 style="margin:0 0 4px;font-size:17px">Depolama temizliği</h2>
+  <p class="hint" style="margin-top:0">Saklanan orijinaller: ${mb(o.all)} MB. Bir sınıfın ZIP’ini dışa aktardığınızda sınıf “teslim edildi” sayılır; teslimden sonra değiştirilmemiş fotoğrafların orijinali silinebilir. Hazır e-Okul fotoğrafları silinmez.${dc?`<br>Teslim edilen sınıflar: ${dc}`:''}</p>
+  <button class="btn" data-act="cleanOrig" ${o.n?'':'disabled'}>Teslim edilenlerin orijinallerini sil${o.n?` (${mb(o.bytes)} MB)`:''}</button></div>
+  <div class="card" style="margin-top:12px"><h2 style="margin:0 0 8px;font-size:17px">Yardım</h2>
+  <div class="rowflex"><button class="btn" data-act="guide">Kullanım kılavuzu</button><button class="btn" data-act="about">Hakkında</button></div></div>
+  <div class="card" style="margin-top:12px"><h2 style="margin:0 0 4px;font-size:17px">Veriler</h2>
+  <p class="hint" style="margin-top:0">${S.classes.length} sınıf, ${S.photos.size} fotoğraf. Uygulamayı kaldırırsanız veya telefon bozulursa veriler silinir; düzenli yedek alın.<br>Son yedek: ${S.lastBackup?new Date(S.lastBackup).toLocaleString('tr-TR'):'henüz yok'}<span id="stor"></span></p>
+  <div class="rowflex"><button class="btn" data-act="backup" ${S.classes.length?'':'disabled'}>Yedek al</button><label class="btn" style="text-align:center">Yedekten geri yükle<input id="fileRestore" type="file" accept=".zip,application/zip" hidden></label></div>
+  <div class="rowflex" style="margin-top:8px"><button class="btn danger" data-act="wipe">Tüm verileri sil</button></div></div>
+  <p class="hint" style="text-align:center;margin-top:16px;line-height:1.6"><b>Okul Foto</b> · Sürüm ${APP_VERSION}<br>© 2026 Alpay ÖZBEK · Tüm hakları saklıdır.</p>`;
+}
+function showGuide(){
+  return sheet('Kullanım kılavuzu',`<div class="stack" style="font-size:15px">
+    <div><b>1. Sınıf oluşturun.</b><br><span class="hint">Ana ekranda “+ Sınıf ekle”. Sınıf adı ZIP içindeki klasör adı olur (örn. 9-A).</span></div>
+    <div><b>2. Fotoğrafı çekin.</b><br><span class="hint">Yüzü ovalin içine alın; çerçeve yeşil olunca çekin. Uygulama fotoğrafı e-Okul ölçüsüne (133×171 px, 20–150 KB) getirir.</span></div>
+    <div><b>3. Öğrenci numarasını girin.</b><br><span class="hint">Dosya numarayla kaydedilir (1234.jpg). İsterseniz sınıfın numara listesini girin; eksik fotoğraflar takip edilir.</span></div>
+    <div><b>4. Kontrol edin.</b><br><span class="hint">“Eksik / hatalı” listesi ve “Kontrol ekranı” ile sorunlu fotoğrafları bulup ⋯ düğmesinden düzeltin.</span></div>
+    <div><b>5. ZIP olarak dışa aktarın.</b><br><span class="hint">Sınıf klasörleriyle e-Okul’a yüklenmeye hazırdır. Galeriden toplu aktarım için dosya adı öğrenci numarası olsun (1234.jpg).</span></div>
+    <div class="banner" style="margin:0">Veriler yalnızca bu cihazda durur. Uygulamayı kaldırırsanız silinir; Ayarlar &gt; Veriler &gt; “Yedek al” ile düzenli yedekleyin. PIN de koyabilirsiniz.</div>
+  </div>`,[]);
+}
+function showAbout(){
+  return sheet('Okul Foto',`<p style="margin-top:0">Sürüm ${APP_VERSION}<br>© 2026 Alpay ÖZBEK · Tüm hakları saklıdır.</p>
+    <p class="hint">Öğrenci fotoğraflarını e-Okul kurallarına uygun hazırlar. Tamamen çevrimdışı çalışır; hiçbir veri sunucuya gönderilmez.</p>
+    ${CONTACT?`<p>Destek: ${esc(CONTACT)}</p>`:''}
+    <p class="hint" style="margin-bottom:0">Açık kaynak bileşenler: face-api.js ve TensorFlow.js (MIT / Apache-2.0), JSZip (MIT), JPEG kodlayıcı (© Adobe Systems, BSD).</p>`,[]);
+}
+function vLock(){
+  return `<div class="lock"><div style="font-size:44px" aria-hidden="true">🔒</div><h1>Okul Foto</h1><p class="hint">PIN’inizi girin</p>
+  <input id="pinIn" type="password" inputmode="numeric" autocomplete="off" maxlength="8" aria-label="PIN"><div class="err" id="pinErr" role="alert"></div>
+  <button class="btn primary" data-act="unlock">Aç</button></div>`;
+}
+let RK='';
+function render(){
+  const app=$('#app');
+  const rk=viewKey(),keepY=(rk===RK&&['class','home','missing','review','settings'].includes(S.view.name))?window.scrollY:0;RK=rk;
+  if(S.sel&&(S.locked||S.sel.key!==viewKey()))S.sel=null;
+  if(S.locked){stopCam();app.innerHTML=vLock();selRefresh();return}
+  const n=S.view.name;
+  if(n!=='capture'&&n!=='edit')stopCam();
+  app.innerHTML=n==='home'?vHome():n==='class'?vClass():n==='missing'?vMissing():n==='capture'?vCapture():n==='edit'?vEdit():n==='settings'?vSettings():n==='review'?vReview():n==='import'?vImport():vHome();
+  if(n==='capture')startCam();
+  if(n==='edit'){bindEdit();drawEdit();bgSoon(60)}
+  if(n==='import'){const i=$('#impNo');if(i)i.onkeydown=e=>{if(e.key==='Enter')impSave()}}
+  if(n==='settings')showStorage();
+  selRefresh();
+  window.scrollTo(0,keepY);
+}
+
+/* ---------- Çoklu seçim ---------- */
+const viewKey=()=>S.view.name+':'+(S.view.classId||'');
+function selRefresh(){
+  const app=$('#app');if(!app)return;
+  document.querySelectorAll('#selbar').forEach(x=>x.remove());
+  app.classList.toggle('selmode',!!S.sel);
+  app.querySelectorAll('[data-act="row"],[data-act="openClass"]').forEach(el=>el.classList.toggle('sel',!!S.sel&&S.sel.ids.has(el.dataset.id)));
+  if(!S.sel)return;
+  const n=S.sel.ids.size,cls=S.sel.kind==='cls',bar=document.createElement('div');
+  bar.id='selbar';bar.className='selbar';
+  bar.innerHTML=`<span class="cnt">${n} ${cls?'sınıf':'fotoğraf'} seçili</span><button class="btn sm" data-act="selAll">Tümü</button><button class="btn sm" data-act="selCancel">İptal</button>${cls?`<button class="btn sm danger" data-act="selDelete" ${n?'':'disabled'}>Sil</button>`:''}<button class="btn primary sm" data-act="selExport" ${n?'':'disabled'}>${cls?'Dışa aktar':'ZIP al'}</button>`;
+  document.body.appendChild(bar);
+}
+function clearSel(){S.sel=null;selRefresh()}
+function beginSel(el){
+  const v=S.view.name,id=el.dataset.id;
+  if(v!=='home'&&v!=='class')return;
+  if(v==='class'&&!S.photos.has(id))return toast('Fotoğrafı olmayan kayıt seçilemez');
+  S.sel={kind:v==='home'?'cls':'stu',ids:new Set([id]),key:viewKey()};selRefresh();
+}
+function toggleSel(id){
+  if(!S.sel)return;
+  if(S.sel.kind==='stu'&&!S.photos.has(id))return toast('Fotoğrafı olmayan kayıt seçilemez');
+  if(S.sel.ids.has(id))S.sel.ids.delete(id);else S.sel.ids.add(id);
+  if(!S.sel.ids.size)return clearSel();
+  selRefresh();
+}
+let LP=null;
+document.addEventListener('pointerdown',e=>{
+  S.lpPending=false;
+  if(e.button>0||S.locked)return;
+  const el=e.target.closest('.stu[data-act="row"],.cls[data-act="openClass"]');
+  if(!el||e.target.closest('[data-act="more"]')||S.sel)return;
+  clearTimeout(LP&&LP.t);
+  LP={x:e.clientX,y:e.clientY,t:setTimeout(()=>{LP=null;S.lpPending=true;if(navigator.vibrate)try{navigator.vibrate(15)}catch(_){}beginSel(el)},450)};
+});
+const lpCancel=()=>{if(LP){clearTimeout(LP.t);LP=null}};
+document.addEventListener('pointermove',e=>{if(LP&&Math.hypot(e.clientX-LP.x,e.clientY-LP.y)>10)lpCancel()});
+document.addEventListener('pointerup',lpCancel);document.addEventListener('pointercancel',lpCancel);
+document.addEventListener('scroll',lpCancel,true);
+document.addEventListener('contextmenu',e=>{if(e.target.closest('.stu,.cls'))e.preventDefault()});
+
+/* ---------- ZIP ---------- */
+function blobToBase64(blob){
+  return new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(',')[1]);r.onerror=()=>rej(r.error);r.readAsDataURL(blob)});
+}
+async function showErr(title,e){
+  const m=String((e&&(e.message||e.errorMessage))||e||'bilinmeyen hata').slice(0,300);
+  await form({title,text:m,ok:'Tamam'});
+}
+async function saveFile(filename,blob){
+  const C=window.Capacitor,FS=capPlugin('Filesystem'),SH=capPlugin('Share');
+  const native=!!C&&(C.isNativePlatform?C.isNativePlatform():(C.getPlatform?C.getPlatform()!=='web':false));
+  if(native){
+    if(!FS||!SH){await showErr('Dosya eklentisi bulunamadı','Filesystem/Share eklentisi yüklü değil. apk-yap.bat dosyasını yeniden çalıştırıp APK’yı yeniden kurun.');return false}
+    try{
+      const CH=3*512*1024;let uri='';
+      for(let o=0;o<blob.size;o+=CH){
+        const data=await blobToBase64(blob.slice(o,o+CH));
+        if(o===0){const w=await FS.writeFile({path:filename,data,directory:'CACHE'});uri=w.uri}
+        else await FS.appendFile({path:filename,data,directory:'CACHE'});
+      }
+      await SH.share({title:filename,files:[uri],dialogTitle:'Dosyayı kaydet veya paylaş'});
+      return true;
+    }catch(e){
+      if(e&&/cancel/i.test(String(e.message||e)))return false;
+      await showErr('Dosya kaydedilemedi',e);return false;
+    }
+  }
+  try{
+    const f=new File([blob],filename,{type:blob.type||'application/octet-stream'});
+    if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:filename});return true}
+  }catch(e){if(e&&e.name==='AbortError')return false}
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=filename;document.body.appendChild(a);a.click();a.remove();
+  return true;
+}
+async function exportZip(classIds,label,only){
+  try{await exportZipInner(classIds,label,only)}catch(e){await showErr('ZIP oluşturulamadı',e)}
+}
+async function exportZipInner(classIds,label,only){
+  if(typeof JSZip==='undefined')return toast('ZIP kütüphanesi yüklenemedi');
+  const students=S.students.filter(s=>classIds.includes(s.classId)&&(!only||only.has(s.id)));
+  const st=stats(students);
+  if(st.bad){
+    const ok=await form({title:'Hatalı fotoğraflar var',text:`${st.bad} fotoğraf e-Okul kurallarına uymuyor. Yine de dışa aktarılsın mı?`,ok:'Yine de aktar'});
+    if(!ok)return;
+  }
+  toast('ZIP hazırlanıyor…');
+  const zip=new JSZip();
+  const used=new Set();
+  const rows=['Sınıf;Öğrenci No;Durum'];
+  for(const cid of classIds){
+    const c=getCls(cid);let fn=folderName(c.name),k=2;
+    while(used.has(fn)){fn=folderName(c.name)+'-'+k++}
+    used.add(fn);
+    const f=zip.folder(fn);
+    for(const s of clsStudents(cid)){
+      if(only&&!only.has(s.id))continue;
+      const p=S.photos.get(s.id),stt=status(s.id);
+      if(p)f.file(`${s.no}.jpg`,new Uint8Array(await p.blob.arrayBuffer()));
+      if(stt!=='ok')rows.push([c.name,s.no,stt==='miss'?'Eksik':'Hatalı'].map(x=>String(x).replace(/;/g,',')).join(';'));
+    }
+  }
+  if(S.rules.missingList&&!only)zip.file('EKSIK_LISTESI.csv','\uFEFF'+rows.join('\r\n'));
+  const blob=await zip.generateAsync({type:'blob',compression:'STORE'});
+  const date=localDate();
+  const ok=await saveFile(`${label}-${date}.zip`,blob);
+  if(ok){
+    if(only){toast(`${only.size} fotoğraf ZIP olarak dışa aktarıldı`)}
+    else{
+      const t=Date.now();
+      for(const cid of classIds){const c=getCls(cid);if(c){c.deliveredAt=t;await dbPut('classes',c)}}
+      toast('ZIP dışa aktarıldı · sınıf teslim edildi olarak işaretlendi');
+    }
+    clearSel();
+  }
+}
+
+function buildPdf(pages){
+  const enc=new TextEncoder(),chunks=[],offs=[];let len=0;
+  const push=u=>{chunks.push(u);len+=u.length};
+  const str=t=>push(enc.encode(t));
+  str('%PDF-1.4\n');
+  const n=pages.length;
+  const obj=(id,fn)=>{offs[id]=len;str(id+' 0 obj\n');fn();str('\nendobj\n')};
+  obj(1,()=>str('<< /Type /Catalog /Pages 2 0 R >>'));
+  obj(2,()=>str('<< /Type /Pages /Kids ['+pages.map((_,i)=>(3+3*i)+' 0 R').join(' ')+'] /Count '+n+' >>'));
+  pages.forEach((p,i)=>{
+    const pid=3+3*i,cid=pid+1,iid=pid+2,cs='q 595 0 0 842 0 0 cm /Im0 Do Q';
+    obj(pid,()=>str(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /XObject << /Im0 ${iid} 0 R >> >> /Contents ${cid} 0 R >>`));
+    obj(cid,()=>str(`<< /Length ${cs.length} >>\nstream\n${cs}\nendstream`));
+    obj(iid,()=>{str(`<< /Type /XObject /Subtype /Image /Width ${p.w} /Height ${p.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${p.bytes.length} >>\nstream\n`);push(p.bytes);str('\nendstream')});
+  });
+  const xo=len,total=3*n+3;
+  str(`xref\n0 ${total}\n0000000000 65535 f \n`);
+  for(let i=1;i<total;i++)str(String(offs[i]).padStart(10,'0')+' 00000 n \n');
+  str(`trailer\n<< /Size ${total} /Root 1 0 R >>\nstartxref\n${xo}\n%%EOF`);
+  return new Blob(chunks,{type:'application/pdf'});
+}
+function fitText(g,t,max){
+  if(g.measureText(t).width<=max)return t;
+  while(t.length>1&&g.measureText(t+'…').width>max)t=t.slice(0,-1);
+  return t+'…';
+}
+async function exportPdf(classIds,label){
+  try{await exportPdfInner(classIds,label)}catch(e){await showErr('PDF oluşturulamadı',e)}
+}
+async function exportPdfInner(classIds,label){
+  toast('PDF hazırlanıyor…');
+  const W=1240,H=1754,cols=5,rows=5,per=cols*rows,M=60,top=150,cellW=(W-2*M)/cols,cellH=(H-top-60)/rows;
+  const pages=[];
+  for(const cid of classIds){
+    const c=getCls(cid),list=clsStudents(cid),np=Math.ceil(list.length/per);
+    for(let pg=0;pg<np;pg++){
+      const cv=document.createElement('canvas');cv.width=W;cv.height=H;
+      const g=cv.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,W,H);g.fillStyle='#111';g.textBaseline='alphabetic';
+      g.font='700 38px system-ui,Arial,sans-serif';g.fillText(`${c.name}  (${pg+1}/${np})`,M,95);
+      const chunk=list.slice(pg*per,pg*per+per);
+      for(let i=0;i<chunk.length;i++){
+        const s=chunk[i],x=M+(i%cols)*cellW,y=top+Math.floor(i/cols)*cellH,pw=190,ph=Math.round(190*S.rules.h/S.rules.w),px=x+(cellW-pw)/2;
+        const p=S.photos.get(s.id);
+        if(p){const bm=await createImageBitmap(p.blob);g.drawImage(bm,px,y,pw,ph);bm.close&&bm.close()}
+        else{g.fillStyle='#e3e7ea';g.fillRect(px,y,pw,ph);g.fillStyle='#7a8892';g.font='600 24px system-ui,Arial,sans-serif';g.textAlign='center';g.fillText('Eksik',px+pw/2,y+ph/2+8);g.textAlign='left'}
+        g.fillStyle='#111';g.textAlign='center';
+        g.font='700 26px system-ui,Arial,sans-serif';g.fillText(s.no,px+pw/2,y+ph+30);
+        g.textAlign='left';
+      }
+      const jb=await toBlob(cv,.85);
+      pages.push({bytes:new Uint8Array(await jb.arrayBuffer()),w:W,h:H});
+    }
+  }
+  if(!pages.length)return toast('PDF için öğrenci yok');
+  const date=localDate();
+  if(await saveFile(`${label}-album-${date}.pdf`,buildPdf(pages))){toast('PDF dışa aktarıldı');clearSel()}
+}
+function exportSheet(classIds,label){
+  sheet('Dışa aktar','<p class="hint">ZIP, e-Okul’a yüklemek içindir (sınıf klasörleri, öğrenciNo.jpg). PDF albümü liste ve veli paylaşımı içindir.</p>',[
+    {label:'ZIP (e-Okul için)',cls:'primary',fn:()=>exportZip(classIds,label)},
+    {label:'PDF albümü',fn:()=>exportPdf(classIds,label)}
+  ]);
+}
+async function exportBackup(withOrig){
+  try{
+    if(typeof JSZip==='undefined')return toast('ZIP kütüphanesi yüklenemedi');
+    if(!S.classes.length)return toast('Yedeklenecek veri yok');
+    await SAVEQ;
+    toast('Yedek hazırlanıyor…');
+    const zip=new JSZip(),photos=[];
+    for(const [sid,p] of S.photos){
+      zip.file(`photos/${sid}.jpg`,new Uint8Array(await p.blob.arrayBuffer()));
+      const hasOrig=!!(withOrig&&p.orig);
+      if(hasOrig)zip.file(`orig/${sid}.jpg`,new Uint8Array(await p.orig.arrayBuffer()));
+      photos.push({studentId:sid,ts:p.ts,flags:p.flags||[],orig:hasOrig,ed:hasOrig?(p.ed||null):null});
+    }
+    const meta={app:'okul-foto',format:1,version:APP_VERSION,created:Date.now(),rules:S.rules,
+      classes:S.classes.map(c=>({id:c.id,name:c.name,size:c.size||0,deliveredAt:c.deliveredAt||null})),
+      students:S.students.map(x=>({id:x.id,classId:x.classId,no:x.no,roster:!!x.roster})),photos};
+    zip.file('yedek.json',JSON.stringify(meta));
+    zip.file('OKUDUM.txt','Okul Foto yedegi. Uygulamada Ayarlar > Veriler > "Yedekten geri yukle" ile acin. e-Okul yukleme dosyasi degildir.');
+    const blob=await zip.generateAsync({type:'blob',compression:'STORE'});
+    if(await saveFile(`okulfoto-yedek-${localDate()}${withOrig?'-tam':''}.zip`,blob)){
+      S.lastBackup=Date.now();await dbPut('meta',{key:'lastBackup',value:S.lastBackup});
+      toast('Yedek dışa aktarıldı');if(S.view.name==='settings')render();
+    }
+  }catch(e){await showErr('Yedek alınamadı',e)}
+}
+async function restoreBackup(file,replace){
+  try{
+    if(typeof JSZip==='undefined')throw new Error('ZIP kütüphanesi yüklenemedi');
+    let zip;try{zip=await JSZip.loadAsync(file)}catch(e){throw new Error('Dosya açılamadı; geçerli bir ZIP değil.')}
+    const mf=zip.file('yedek.json');
+    if(!mf)throw new Error('Bu dosya bir Okul Foto yedeği değil. e-Okul için alınan ZIP geri yüklenemez.');
+    let m;try{m=JSON.parse(await mf.async('string'))}catch(e){throw new Error('Yedek dosyası bozuk.')}
+    if(m.app!=='okul-foto'||!Array.isArray(m.classes)||!Array.isArray(m.students)||!Array.isArray(m.photos))throw new Error('Yedek dosyası tanınmadı.');
+    if((m.format||1)>1)throw new Error('Bu yedek daha yeni bir sürümle alınmış. Uygulamayı güncelleyin.');
+    toast('Yedek geri yükleniyor…');
+    await SAVEQ;
+    if(replace){
+      for(const st of ['classes','students','photos'])await tx(st,'readwrite',x=>x.clear());
+      for(const p of S.photos.values())if(p.url)URL.revokeObjectURL(p.url);
+      S.classes=[];S.students=[];S.photos.clear();S.checks.clear();S.sel=null;S.last={};
+      S.rules=Object.assign({},DEFAULT_RULES,m.rules||{});await saveRules();
+    }
+    const cmap=new Map(),smap=new Map();let nc=0,np=0,skipped=0;
+    for(const c of m.classes){
+      const nm=String(c.name||'').trim();if(!nm)continue;
+      let cur=S.classes.find(x=>x.name.toLocaleLowerCase('tr')===nm.toLocaleLowerCase('tr'));
+      if(!cur){cur={id:uid(),name:nm};if(c.deliveredAt)cur.deliveredAt=c.deliveredAt;if(+c.size>0)cur.size=+c.size;S.classes.push(cur);await dbPut('classes',cur);nc++}
+      cmap.set(c.id,cur.id);
+    }
+    for(const x of m.students){
+      const cid=cmap.get(x.classId);if(!cid)continue;
+      const no=String(x.no);
+      let st=S.students.find(y=>y.classId===cid&&y.no===no);
+      if(!st){st={id:uid(),classId:cid,no,name:'',roster:!!x.roster};S.students.push(st);await dbPut('students',st)}
+      else if(x.roster&&!st.roster){st.roster=true;await dbPut('students',st)}
+      smap.set(x.id,st.id);
+    }
+    for(const p of m.photos){
+      const sid=smap.get(p.studentId);if(!sid)continue;
+      if(S.photos.has(sid)){skipped++;continue}
+      const f=zip.file(`photos/${p.studentId}.jpg`);if(!f){skipped++;continue}
+      const blob=new Blob([await f.async('uint8array')],{type:'image/jpeg'});
+      let orig,ed;
+      if(p.orig){const of=zip.file(`orig/${p.studentId}.jpg`);if(of){orig=new Blob([await of.async('uint8array')],{type:'image/jpeg'});ed=p.ed||undefined}}
+      await savePhotoBlob(sid,blob,Array.isArray(p.flags)?p.flags:[],{orig,ed});np++;
+    }
+    await SAVEQ;
+    S.view={name:'settings'};
+    await checkAll();
+    toast(`${np} fotoğraf, ${nc} yeni sınıf geri yüklendi${skipped?` · ${skipped} atlandı (zaten var)`:''}`);
+  }catch(e){await showErr('Geri yüklenemedi',e)}
+}
+function askRestore(file){
+  return sheet('Yedekten geri yükle',`<p class="hint">${esc(file.name)}<br>Mevcut verilerle nasıl birleştirilsin?</p>`,[
+    {label:'Birleştir (mevcut fotoğraflar korunur)',cls:'primary',fn:()=>restoreBackup(file,false)},
+    {label:'Her şeyi yedektekiyle değiştir',cls:'danger',fn:async()=>{
+      if(await form({title:'Mevcut veriler silinsin mi?',text:'Uygulamadaki tüm sınıflar ve fotoğraflar silinip yedektekiler yüklenecek.',ok:'Değiştir',danger:true}))restoreBackup(file,true)}}
+  ]);
+}
+async function batchImport(files){
+  const cid=S.view.classId;
+  files=files.slice().sort((a,b)=>a.name.localeCompare(b.name,'tr',{numeric:true}));
+  const items=files.map(f=>{const m=f.name.replace(/\.[^.]+$/,'').match(/^(\d{1,6})(?:[\s_\-.(].*)?$/);return {file:f,no:m?cleanNo(m[1]):''}});
+  S.imp={items,i:0,saved:0,failed:0,cur:null};S.view={name:'import',classId:cid};render();await impLoad();
+}
+async function impLoad(){
+  const I=S.imp;if(!I)return;const it=I.items[I.i];
+  try{
+    const bm=await loadBitmap(it.file),E=await makeEdit(bm,bm.width,bm.height,null);
+    const pv=document.createElement('canvas');pv.width=640;pv.height=Math.round(640/E.ar);drawBase(E,pv);
+    if(E.bg!=='none'&&!(await bgCompose(E,pv)))E.flags.push('Arka plan uygulanamadı');
+    if(S.imp!==I){closeSrc(E);return}
+    I.cur={E,url:pv.toDataURL('image/jpeg',.92),no:it.no||suggestNo(S.view.classId)};
+    render();const i=$('#impNo');if(i){i.focus();i.select()}
+  }catch(e){I.failed++;impNext()}
+}
+async function impNext(){
+  const I=S.imp;if(!I)return;
+  if(I.cur)closeSrc(I.cur.E);
+  I.cur=null;I.i++;
+  if(I.i>=I.items.length){const m=`${I.saved} fotoğraf aktarıldı${I.failed?`, ${I.failed} okunamadı`:''}`;S.imp=null;S.view={name:'class',classId:S.view.classId};toast(m);render();return}
+  render();await impLoad();
+}
+async function impNo(){
+  const el=$('#impNo'),no=cleanNo(el?el.value:'');
+  if(!no){toast('Geçerli bir numara girin');return null}
+  const cid=S.view.classId,ex=S.students.find(x=>x.classId===cid&&x.no===no);
+  if(ex&&S.photos.has(ex.id)){const ok=await form({title:`No ${no} için fotoğraf var`,text:'Mevcut fotoğraf yenisiyle değiştirilsin mi?',ok:'Değiştir',danger:true});if(!ok)return null}
+  return no;
+}
+async function impSave(){
+  const I=S.imp;if(!I||!I.cur||I.busy)return;I.busy=true;
+  let made=null;
+  try{
+    const no=await impNo();if(!no){I.busy=false;return}
+    const b=$('[data-act="impSave"]');if(b){b.disabled=true;b.textContent='Kaydediliyor…'}
+    const E=I.cur.E,cid=S.view.classId,cv=await finalAsync(E),blob=await encode(cv),isNew=!S.students.some(x=>x.classId===cid&&x.no===no),st=ensureStudent(cid,no,false);
+    if(isNew)made=st;
+    await savePhotoBlob(st.id,blob,E.flags,{E,dims:[cv.width,cv.height]});S.last[cid]=no;I.saved++;
+  }catch(err){
+    console.error(err);I.busy=false;toast('Fotoğraf kaydedilemedi. Tekrar deneyin');
+    if(made&&!S.photos.has(made.id)){S.students=S.students.filter(x=>x.id!==made.id);dbDel('students',made.id)}
+    const b=$('[data-act="impSave"]');if(b){b.disabled=false;b.textContent='Kaydet ve sonraki'}
+    return;
+  }
+  I.busy=false;impNext();
+}
+async function impEdit(){
+  const I=S.imp;if(!I||!I.cur)return;const no=await impNo();if(!no)return;
+  I.cur.no=no;S.edit=I.cur.E;S.view={name:'edit',classId:S.view.classId,imp:true,impNo:no};render();
+}
+async function impCancel(){
+  const I=S.imp;if(!I)return;
+  const ok=await form({title:'Aktarma durdurulsun mu?',text:`${I.saved} fotoğraf kaydedildi. Kalanlar aktarılmayacak.`,ok:'Durdur',danger:true});
+  if(!ok)return;
+  if(I.cur)closeSrc(I.cur.E);
+  S.imp=null;S.view={name:'class',classId:S.view.classId};render();
+}
+function vImport(){
+  const I=S.imp,c=I&&getCls(S.view.classId);if(!I||!c){S.view={name:'home'};return vHome()}
+  const n=I.items.length,cur=I.cur;
+  const head=`<header class="top"><button class="btn icon" data-act="impCancel" aria-label="Çık">‹</button><h1>Galeriden aktar<span class="sub num">${Math.min(I.i+1,n)} / ${n} · ${I.saved} kaydedildi</span></h1></header><div class="pbar"><i style="width:${Math.round(I.i/n*100)}%"></i></div>`;
+  if(!cur)return head+'<div class="empty"><b>Fotoğraf hazırlanıyor…</b>Yüz bulunuyor, kırpılıyor.</div>';
+  const miss=clsStudents(c.id).filter(s=>s.roster&&!S.photos.has(s.id)).map(s=>s.no),fl=cur.E.flags;
+  return head+`<div style="text-align:center"><img src="${cur.url}" alt="Önizleme" style="width:min(70%,260px);aspect-ratio:${cur.E.ar};border-radius:10px;border:3px solid ${fl.length?'#f0b35a':'#3ec99a'}"></div>
+  <p class="hint" style="text-align:center">${fl.length?'⚠ '+esc(fl.join(', '))+' · ':''}${esc(I.items[I.i].file.name)}</p>
+  <label class="fld"><span>Öğrenci numarası</span><input id="impNo" inputmode="numeric" maxlength="12" autocomplete="off" value="${esc(cur.no)}"></label>
+  ${miss.length?`<p class="hint">Eksik numaralar: ${esc(miss.slice(0,12).join(', '))}${miss.length>12?'…':''}</p>`:''}
+  <div class="rowflex"><button class="btn" data-act="impSkip">Atla</button><button class="btn" data-act="impEdit">Düzenle</button><button class="btn primary" data-act="impSave">Kaydet ve sonraki</button></div>
+  ${tip('Dosya adı öğrenci numarasıysa (örn. 1234.jpg) numara kendiliğinden gelir.')}`;
+}
+
+/* ---------- Eylemler ---------- */
+function nextMissing(afterId){
+  const s=getStu(afterId);if(!s)return null;
+  const list=clsStudents(s.classId);
+  const i=list.findIndex(x=>x.id===afterId);
+  return list.slice(i+1).concat(list.slice(0,i)).find(x=>status(x.id)==='miss')||null;
+}
+function openCapture(cid,sid,back,chain){
+  S.view={name:'capture',classId:cid,studentId:sid||null,back:back||'class',chain:!!chain};render();
+}
+function parseNums(text){
+  const want=new Set();let bad=0;
+  for(const tok of String(text||'').split(/[\s,;]+/).filter(Boolean)){
+    const m=tok.match(/^(\d+)-(\d+)$/);
+    if(m){const a=parseInt(m[1],10),b=parseInt(m[2],10);if(b>=a&&b-a<=2000)for(let n=a;n<=b;n++)want.add(String(n));else bad++}
+    else{const n=cleanNo(tok);if(n)want.add(n);else bad++}
+  }
+  return {want,bad};
+}
+function parseSize(t){
+  t=String(t||'').trim();if(!t)return {v:0};
+  if(!/^\d{1,3}$/.test(t))return {err:true};
+  const v=parseInt(t,10);return (v<1||v>500)?{err:true}:{v};
+}
+function compress(nums){
+  nums=[...new Set(nums)].sort((a,b)=>a-b);const out=[];
+  for(let i=0;i<nums.length;){let j=i;while(j+1<nums.length&&nums[j+1]===nums[j]+1)j++;out.push(j>i?`${nums[i]}-${nums[j]}`:`${nums[i]}`);i=j+1}
+  return out.join(', ');
+}
+async function studentSheet(sid){
+  const s=getStu(sid);if(!s)return;
+  const p=S.photos.get(sid),c=S.checks.get(sid),cid=s.classId;
+  let html='';
+  if(p){
+    html+=`<img class="pv" src="${p.url}" alt="Fotoğraf">`;
+    if(c)html+=`<ul class="chk">${c.items.map(i=>`<li><span class="${i.ok?'y':'x'}">${i.ok?'✓':'✗'}</span><span>${esc(i.text)}</span></li>`).join('')}</ul>`;
+  }else html+=`<p class="hint">Bu numaranın fotoğrafı henüz çekilmedi.</p>`;
+  const back=S.view.name==='missing'?'missing':'class';
+  const acts=[...(p?[{label:'Kırpmayı düzenle',cls:'primary',fn:()=>recrop(sid)}]:[]),{label:p?'Yeniden çek':'Fotoğraf çek',cls:p?'':'primary',fn:()=>openCapture(cid,sid,back,false)},
+    {label:'Numarayı değiştir',fn:()=>editStudent(sid)}];
+  if(p&&(p.flags||[]).length)acts.push({label:'Uyarıyı kaldır (fotoğraf uygun)',fn:async()=>{
+    await SAVEQ;p.flags=[];await dbPut('photos',{studentId:sid,blob:p.blob,ts:p.ts,flags:[],orig:p.orig,ed:p.ed});toast('Uyarı kaldırıldı');render()}});
+  if(p)acts.push({label:'Fotoğrafı sil',cls:'danger',fn:async()=>{
+    if(await form({title:'Fotoğraf silinsin mi?',text:`No ${s.no}`,ok:'Sil',danger:true})){
+      dropPhoto(sid);await dbDel('photos',sid);
+      if(!s.roster){S.students=S.students.filter(x=>x.id!==sid);await dbDel('students',sid)}
+      render()}}});
+  else if(!s.roster)acts.push({label:'Kaydı sil',cls:'danger',fn:async()=>{S.students=S.students.filter(x=>x.id!==sid);await dbDel('students',sid);render()}});
+  sheet(`No ${s.no}`,html,acts);
+}
+async function editStudent(sid){
+  const s=getStu(sid);
+  const v=await form({title:'Numarayı değiştir',fields:[{name:'no',label:'Öğrenci numarası',value:s.no,inputmode:'numeric',max:12}]});
+  if(!v)return;
+  const no=cleanNo(v.no);
+  if(!no)return toast('Geçerli bir numara girin');
+  if(S.students.some(x=>x.classId===s.classId&&x.no===no&&x.id!==sid))return toast('Bu numara sınıfta zaten var');
+  s.no=no;await dbPut('students',s);
+  if(S.photos.has(sid))await checkPhoto(sid);
+  render();
+}
+const actions={
+  rotL(){const E=S.edit;if(!E)return;E.r90=((E.r90||0)+-1+4)%4;E.cx=E.box?E.box.x+E.box.width/2:E.sw/2;E.cy=E.box?E.box.y+E.box.height/2:E.sh/2;E.zoom=1;applyRot(E)},
+  rotR(){const E=S.edit;if(!E)return;E.r90=((E.r90||0)+1+4)%4;E.cx=E.box?E.box.x+E.box.width/2:E.sw/2;E.cy=E.box?E.box.y+E.box.height/2:E.sh/2;E.zoom=1;applyRot(E)},
+  rotReset(){const E=S.edit;if(!E)return;E.r90=0;E.fine=0;applyRot(E)},
+  rotAuto(){const E=S.edit;if(!E)return;if(E.autoRot==null)return toast('Baş eğikliği ölçülemedi');const d=Math.max(-20,Math.min(20,-E.autoRot));if(Math.abs(d)<1)return toast('Baş zaten düz');E.fine=Math.round(d*2)/2;applyRot(E);toast(`Eğiklik düzeltildi (${E.fine}°)`)},
+  guide(){showGuide()},about(){showAbout()},
+  backup(){
+    const o=origStats();
+    const a=[{label:'Hazır fotoğraflar (küçük dosya)',cls:'primary',fn:()=>exportBackup(false)}];
+    if(o.all)a.push({label:`Orijinallerle tam yedek (yaklaşık ${mb(o.all)} MB ek)`,fn:()=>exportBackup(true)});
+    sheet('Yedek al','<p class="hint">Sınıflar, numaralar ve fotoğraflar tek ZIP dosyasında saklanır. “Orijinallerle” seçeneği kırpmayı sonradan kalite kaybı olmadan düzenlemeyi de korur. Dosyayı Drive, e-posta veya WhatsApp ile güvenli bir yere gönderin.</p>',a);
+  },
+  impSave,impEdit,impCancel,impSkip(){if(S.imp&&S.imp.busy)return;impNext()},
+  backClass(){S.view={name:'class',classId:S.view.classId};render()},
+  review(){S.view={name:'review',classId:S.view.classId,only:false};render()},
+  reviewAll(){S.view.only=false;render()},
+  reviewWarn(){S.view.only=true;render()},
+  home(){S.view={name:'home'};render()},
+  settings(){S.view={name:'settings'};render()},
+  missing(){S.view={name:'missing'};render()},
+  async addClass(){
+    const v=await form({title:'Yeni sınıf',text:'Mevcudu girerseniz uygulama kaç kişinin eksik olduğunu gösterir. Numaraları da girerseniz hangi numaraların eksik olduğunu takip eder. İkisi de isteğe bağlıdır.',fields:[
+      {name:'name',label:'Sınıf adı (klasör adı olur)',value:'',ph:'Örn. 9-A',max:30},
+      {name:'size',label:'Sınıf mevcudu (öğrenci sayısı)',value:'',inputmode:'numeric',max:3},
+      {name:'t',label:'Öğrenci numaraları (isteğe bağlı)',type:'textarea',value:'',ph:'1-30, 35, 41',hint:'Aralık için 1-30, ayırmak için virgül ya da boşluk kullanın.'}],ok:'Ekle'});
+    if(!v||!v.name.trim())return;
+    const name=v.name.trim();
+    if(clsNameTaken(name))return toast('Bu sınıf zaten var');
+    const sz=parseSize(v.size);
+    if(sz.err)return toast('Mevcut 1 ile 500 arasında bir sayı olmalı');
+    const {want,bad}=parseNums(v.t);
+    let size=sz.v;
+    if(want.size){
+      if(size&&size!==want.size){
+        const ok=await form({title:'Mevcut ile numara sayısı uyuşmuyor',text:`Mevcut ${size} yazdınız ama ${want.size} numara girdiniz. Numara sayısı (${want.size}) mevcut olarak kullanılsın mı?`,ok:`${want.size} olarak kaydet`});
+        if(!ok)return;
+      }
+      size=want.size;
+    }
+    const c={id:uid(),name};if(size)c.size=size;
+    S.classes.push(c);await dbPut('classes',c);
+    for(const no of want)ensureStudent(c.id,no,true);
+    S.view={name:'class',classId:c.id};S.filter='all';render();
+    if(bad)toast(`${bad} geçersiz numara yok sayıldı`);
+  },
+  openClass(d){S.view={name:'class',classId:d.id};S.filter='all';S.q='';render()},
+  filter(d){S.filter=d.f;render()},
+  async classMenu(){
+    const c=getCls(S.view.classId);
+    sheet(c.name,'',[
+      {label:`Sınıf mevcudu${c.size?' ('+c.size+')':''}`,fn:()=>actions.setSize()},
+      {label:'Numara listesi (eksik takibi)',fn:()=>actions.roster()},
+      {label:'Sınıf adını değiştir',fn:async()=>{
+        const v=await form({title:'Sınıf adı',fields:[{name:'name',label:'Yeni ad',value:c.name,max:30}]});
+        if(!v||!v.name.trim())return;
+        if(clsNameTaken(v.name,c.id))return toast('Bu sınıf adı zaten var');
+        c.name=v.name.trim();await dbPut('classes',c);render()}},
+      {label:'Sınıfı sil',cls:'danger',fn:()=>actions.deleteClass()}
+    ]);
+  },
+  async deleteClass(){
+    const c=getCls(S.view.classId);if(!c)return;
+    if(await deleteClasses(new Set([c.id]))){S.view={name:'home'};render()}
+  },
+  async selDelete(){
+    if(!S.sel||S.sel.kind!=='cls'||!S.sel.ids.size)return;
+    const ids=new Set(S.sel.ids);
+    if(await deleteClasses(ids)){clearSel();S.view={name:'home'};render()}
+  },
+  async setSize(){
+    const c=getCls(S.view.classId);if(!c)return;
+    const p=prog(c);
+    const v=await form({title:'Sınıf mevcudu',text:`Şu an ${p.done} fotoğraf çekildi. Boş bırakırsanız mevcut takibi kapanır.`,fields:[{name:'size',label:'Öğrenci sayısı',value:c.size?String(c.size):'',inputmode:'numeric',max:3}]});
+    if(!v)return;
+    const sz=parseSize(v.size);
+    if(sz.err)return toast('Mevcut 1 ile 500 arasında bir sayı olmalı');
+    if(sz.v&&sz.v<p.done){
+      const ok=await form({title:'Mevcut çekilen sayıdan az',text:`${p.done} fotoğraf çekilmiş ama mevcut ${sz.v} yazdınız. Yine de kaydedilsin mi?`,ok:'Kaydet'});
+      if(!ok)return;
+    }
+    if(sz.v)c.size=sz.v;else delete c.size;
+    await dbPut('classes',c);render();
+  },
+  async roster(){
+    const cid=S.view.classId,cur=clsStudents(cid).filter(s=>s.roster).map(s=>parseInt(s.no,10)).filter(n=>!isNaN(n));
+    const v=await form({title:'Numara listesi',text:'Sınıfta fotoğrafı çekilecek öğrencilerin numaralarını yazın; fotoğrafı çekilmeyenler “eksik” görünür. İsteğe bağlıdır.',fields:[{name:'t',label:'Numaralar',type:'textarea',value:compress(cur),ph:'1-30, 35, 41',hint:'Aralık için 1-30, ayırmak için virgül ya da boşluk kullanın.'}],ok:'Kaydet'});
+    if(!v)return;
+    const {want,bad}=parseNums(v.t);
+    for(const s of clsStudents(cid)){
+      if(want.has(s.no)){if(!s.roster){s.roster=true;await dbPut('students',s)}want.delete(s.no)}
+      else if(s.roster){
+        if(S.photos.has(s.id)){s.roster=false;await dbPut('students',s)}
+        else{S.students=S.students.filter(x=>x.id!==s.id);await dbDel('students',s.id)}
+      }
+    }
+    for(const no of want)ensureStudent(cid,no,true);
+    const cc=getCls(cid),rc=clsStudents(cid).filter(x=>x.roster).length;
+    let note='';
+    if(cc&&rc){
+      if(!cc.size||rc>cc.size){cc.size=rc;await dbPut('classes',cc)}
+      else if(rc<cc.size)note=` · mevcut ${cc.size}, listede ${rc} numara var`;
+    }
+    toast((bad?`Numara listesi güncellendi · ${bad} geçersiz giriş yok sayıldı`:'Numara listesi güncellendi')+note);render();
+  },
+  newShot(){openCapture(S.view.classId,null,'class',false)},
+  row(d){
+    if(S.photos.has(d.id))recrop(d.id);
+    else openCapture(getStu(d.id).classId,d.id,S.view.name==='missing'?'missing':'class',false);
+  },
+  more(d){studentSheet(d.id)},
+  shootNext(){
+    const m=clsStudents(S.view.classId).find(s=>status(s.id)==='miss');
+    if(!m)return toast('Eksik fotoğraf yok');
+    openCapture(S.view.classId,m.id,'class',true);
+  },
+  shoot(){return shoot(false)},
+  async autoToggle(){S.rules.autoShoot=!S.rules.autoShoot;LIVE.stable=0;await saveRules();const b=$('[data-act="autoToggle"]');if(b)b.textContent='Otomatik çekim: '+(S.rules.autoShoot?'açık':'kapalı')},
+  async torch(){
+    const tr=S.stream&&S.stream.getVideoTracks()[0],b=$('#torchBtn');if(!tr)return;
+    try{await tr.applyConstraints({advanced:[{torch:!S.torch}]});S.torch=!S.torch;if(b)b.textContent='Fener: '+(S.torch?'açık':'kapalı')}
+    catch(e){toast('Fener açılamadı')}
+  },
+  async flip(){S.rules.facing=S.rules.facing==='user'?'environment':'user';stopCam();await saveRules();render()},
+  backFromCam(){S.view={name:S.view.back==='missing'?'missing':'class',classId:S.view.classId};render()},
+  retake(){if(S.view.recrop){const b=S.view.back,cid=S.view.classId,o=S.view.only;if(S.edit&&S.edit.src.close)S.edit.src.close();S.edit=null;S.view=b==='missing'?{name:'missing'}:b==='review'?{name:'review',classId:cid,only:o}:{name:'class',classId:cid};render();return}
+  if(S.view.imp){S.edit=null;S.view={name:'import',classId:S.view.classId};render();return}closeSrc(S.edit);S.edit=null;S.view.name='capture';render()},
+  saveEdit,
+  exportClass(){const c=getCls(S.view.classId);exportSheet([c.id],folderName(c.name))},
+  zipAll(){exportSheet(S.classes.map(c=>c.id),'ogrenci-fotograflari')},
+  selCancel(){clearSel()},
+  selAll(){
+    if(!S.sel)return;
+    const ids=S.sel.kind==='cls'?S.classes.map(c=>c.id):Array.from(document.querySelectorAll('#list [data-act="row"]')).map(x=>x.dataset.id).filter(id=>S.photos.has(id));
+    const all=ids.length&&ids.every(id=>S.sel.ids.has(id));
+    if(all)ids.forEach(id=>S.sel.ids.delete(id));else ids.forEach(id=>S.sel.ids.add(id));
+    if(!S.sel.ids.size)return clearSel();
+    selRefresh();
+  },
+  async selExport(){
+    if(!S.sel||!S.sel.ids.size)return;
+    const ids=new Set(S.sel.ids);
+    if(S.sel.kind==='cls'){
+      const list=S.classes.filter(c=>ids.has(c.id));
+      exportSheet(list.map(c=>c.id),list.length===1?folderName(list[0].name):'secili-siniflar');
+    }else{
+      const c=getCls(S.view.classId);if(!c)return;
+      await exportZip([c.id],`${folderName(c.name)}-secili-${ids.size}`,ids);
+    }
+  },
+  async cleanOrig(){
+    const o=origStats();if(!o.n)return toast('Silinecek orijinal yok');
+    const ok=await form({title:'Orijinaller silinsin mi?',text:`${o.n} fotoğrafın orijinali silinecek, ${mb(o.bytes)} MB boşalacak. Hazır e-Okul fotoğrafları kalır; bu öğrencilerin kırpması sonradan kalite kaybı olmadan düzenlenemez.`,ok:'Sil',danger:true});
+    if(!ok)return;
+    await SAVEQ;
+    let k=0;
+    for(const [sid,p] of S.photos){
+      if(!p.orig||!delivered(sid))continue;
+      p.orig=undefined;p.ed=undefined;
+      await dbPut('photos',{studentId:sid,blob:p.blob,ts:p.ts,flags:p.flags,orig:undefined,ed:undefined});k++;
+    }
+    toast(`${k} orijinal silindi · ${mb(o.bytes)} MB boşaldı`);render();
+  },
+  async sizePreset(d){
+    const q=PRESETS.find(x=>x.k===(parseInt(d.k,10)||1))||PRESETS[0];
+    S.rules.w=133*q.k;S.rules.h=171*q.k;S.rules.minKB=q.minKB;S.rules.maxKB=q.maxKB;
+    await saveRules();await checkAll();
+    toast(`${q.name}: ${S.rules.w}×${S.rules.h} px, ${q.minKB}–${q.maxKB} KB.${S.photos.size?' Eski fotoğrafları “yeniden oluştur” ile yenileyin':''}`);
+  },
+  photoSheet(){
+    const r=S.rules;
+    sheet('Hazır fotoğraf ayarları',`<p style="margin-top:0">Şu an: ${r.w}×${r.h} px, ${r.minKB}–${r.maxKB} KB. Seçince sonraki çekimler bu ölçüde kaydedilir.</p>`,
+      PRESETS.map(q=>({label:`${q.name} · ${133*q.k}×${171*q.k} px · ${q.minKB}–${q.maxKB} KB${r.w===133*q.k&&r.h===171*q.k?' ✓':''}`,fn:()=>actions.sizePreset({k:q.k})})));
+  },
+  async rebuildAll(){
+    if(S.rebuilding)return;
+    const items=[...S.photos.entries()].filter(([sid,p])=>p.orig&&p.ed&&getStu(sid));
+    const skip=S.photos.size-items.length;
+    if(!items.length){toast('Orijinali kayıtlı fotoğraf yok, yeniden oluşturulacak bir şey bulunamadı');return}
+    const ok=await form({title:'Fotoğraflar yeni ölçüye göre yenilensin mi?',text:`${items.length} fotoğraf, kayıtlı orijinalinden ${S.rules.w}×${S.rules.h} px olarak yeniden oluşturulacak.${skip?` Orijinali olmayan ${skip} fotoğraf değişmeyecek.`:''} Kırpma, ışık ve diğer ayarlar korunur. Birkaç dakika sürebilir, ekranı kapatmayın.`,ok:'Yenile'});
+    if(!ok)return;
+    S.rebuilding=true;let n=0,bad=0;
+    try{
+      for(const [sid,p] of items){
+        toast(`Yenileniyor… ${++n}/${items.length}`);
+        try{
+          const bm=await createImageBitmap(p.orig),sw=bm.width,sh=bm.height,ar=S.rules.w/S.rules.h,ed=p.ed;
+          const E={sid,src:bm,sw,sh,ar,cw0:Math.min(sw,sh*ar),cx:ed.cx*sw,cy:ed.cy*sh,zoom:ed.zoom,auto:ed.auto,bright:ed.bright,lo:0,gain:1,wb:ed.wb,shp:ed.shp||0,port:ed.port,bg:ed.bg,r90:ed.r90||0,fine:ed.fine||0,rot:ed.rot||0,origB:p.orig,flags:(p.flags||[]).slice(),box:null,found:true};
+          if(ed.box)E.box={x:ed.box.x*sw,y:ed.box.y*sh,width:ed.box.w*sw,height:ed.box.h*sh};
+          setParams(E);
+          const cv=await finalAsync(E),blob=await encode(cv);
+          await savePhotoBlob(sid,blob,E.flags,{E,dims:[cv.width,cv.height],orig:p.orig,ed:p.ed});
+        }catch(e){bad++;console.error(e)}
+        await sleep(30);
+      }
+    }finally{S.rebuilding=false}
+    await checkAll();
+    toast(bad?`${items.length-bad} fotoğraf yenilendi, ${bad} fotoğraf yenilenemedi`:`${items.length} fotoğraf ${S.rules.w}×${S.rules.h} px olarak yenilendi`);
+  },
+  async resetRules(){S.rules=Object.assign({},DEFAULT_RULES);await saveRules();await checkAll()},
+  async setPin(){
+    const v=await form({title:S.pin?'PIN’i değiştir':'PIN koy',fields:[{name:'a',label:'Yeni PIN (4–8 rakam)',type:'password',inputmode:'numeric',max:8},{name:'b',label:'PIN’i tekrar girin',type:'password',inputmode:'numeric',max:8}]});
+    if(!v)return;
+    if(!/^\d{4,8}$/.test(v.a))return toast('PIN 4–8 rakam olmalı');
+    if(v.a!==v.b)return toast('PINler eşleşmiyor');
+    const salt=uid();let hash;try{hash=await sha(salt+v.a)}catch(e){return toast(e.message)}
+    S.pin={salt,hash};await dbPut('meta',{key:'pin',value:S.pin});toast('PIN kaydedildi');render();
+  },
+  async clearPin(){
+    if(!await form({title:'PIN kaldırılsın mı?',ok:'Kaldır',danger:true}))return;
+    S.pin=null;await dbDel('meta','pin');render();
+  },
+  lockNow(){S.locked=true;render()},
+  async unlock(){
+    const e=$('#pinErr'),inp=$('#pinIn');
+    if(S.pinUntil&&Date.now()<S.pinUntil){e.textContent=`Çok fazla deneme. ${Math.ceil((S.pinUntil-Date.now())/1000)} sn bekleyin`;inp.value='';return}
+    const v=inp.value;
+    let okp=false;try{okp=!!S.pin&&await sha(S.pin.salt+v)===S.pin.hash}catch(err){e.textContent='PIN doğrulanamadı';return}
+    if(okp){S.locked=false;S.pinFail=0;S.pinUntil=0;render()}
+    else{
+      S.pinFail=(S.pinFail||0)+1;
+      if(S.pinFail>=5){S.pinUntil=Date.now()+30000*Math.min(8,S.pinFail-4);e.textContent='Çok fazla yanlış deneme. Bir süre bekleyin'}
+      else e.textContent='PIN yanlış';
+      inp.value='';
+    }
+  },
+  async wipe(){
+    const v=await form({title:'Tüm veriler silinsin mi?',text:'Sınıflar, öğrenciler ve fotoğraflar kalıcı olarak silinir. Önce Ayarlar’dan “Yedek al” yapmanız önerilir. Onaylamak için SİL yazın.',fields:[{name:'c',label:'Onay'}],ok:'Hepsini sil',danger:true});
+    if(!v||!['SİL','SIL'].includes(v.c.trim().toLocaleUpperCase('tr')))return;
+    for(const st of ['classes','students','photos'])await tx(st,'readwrite',x=>x.clear());
+    for(const p of S.photos.values())if(p.url)URL.revokeObjectURL(p.url);
+    S.classes=[];S.students=[];S.photos.clear();S.checks.clear();S.sel=null;S.last={};S.view={name:'home'};render();toast('Veriler silindi');
+  }
+};
+async function sha(t){
+  if(!(window.crypto&&crypto.subtle))throw new Error('PIN bu ortamda desteklenmiyor');
+  const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t));
+  return Array.from(new Uint8Array(b)).map(x=>x.toString(16).padStart(2,'0')).join('');
+}
+
+/* ---------- Olaylar ---------- */
+document.addEventListener('click',e=>{
+  const t=e.target.closest('[data-act]');
+  if(!t||t.disabled)return;
+  if(S.lpPending){S.lpPending=false;return}
+  if(S.sel){
+    const a=t.dataset.act;
+    if(a==='row'||a==='openClass'){toggleSel(t.dataset.id);return}
+    if(a==='more')return;
+  }
+  const f=actions[t.dataset.act];if(f)f(t.dataset);
+});
+document.addEventListener('change',async e=>{
+  const t=e.target;
+  if(t.id==='fileCam'||t.id==='fileGal'){const f=t.files&&t.files[0];t.value='';fromFile(f);return}
+  if(t.id==='fileRestore'){const f=t.files&&t.files[0];t.value='';if(f)askRestore(f);return}
+  if(t.id==='fileBatch'){const fs=Array.from(t.files||[]);t.value='';if(fs.length)batchImport(fs);return}
+  if(t.id==='auto'&&S.edit){S.edit.auto=t.checked;redraw();return}
+  const k=t.dataset&&t.dataset.rule;if(!k)return;
+  let v;
+  if(t.type==='checkbox')v=t.checked;
+  else if(t.type==='number'){v=Math.max(0,parseInt(t.value,10)||0);if(k==='w'||k==='h'){if(v<20)v=DEFAULT_RULES[k];if(v>4000)v=4000}if(k==='maxKB'&&v<1)v=1}
+  else v=t.value;
+  if(t.type==='number'&&String(v)!==t.value)t.value=v;
+  S.rules[k]=v;
+  if(S.rules.minKB>S.rules.maxKB){S.rules.minKB=S.rules.maxKB;const mi=document.querySelector('[data-rule="minKB"]');if(mi)mi.value=S.rules.minKB}
+  await saveRules();
+  if(['w','h','minKB','maxKB','numericNo'].includes(k)){await checkAll();toast('Kurallar güncellendi, fotoğraflar yeniden denetlendi')}
+});
+document.addEventListener('input',e=>{
+  const t=e.target;
+  if(t.id==='zoom'&&S.edit){S.edit.zoom=parseFloat(t.value);redraw()}
+  else if(t.id==='bright'&&S.edit){S.edit.bright=parseInt(t.value,10);redraw()}
+  else if(t.id==='q'){S.q=t.value;const l=$('#list');if(l&&S.view.classId)l.innerHTML=classListHtml(S.view.classId)}
+});
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='pinIn')actions.unlock()});
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden){S.hiddenAt=Date.now();stopCam()}
+  else{
+    if(S.pin&&S.hiddenAt&&Date.now()-S.hiddenAt>60000){S.locked=true;render()}
+    else if(S.view.name==='capture')startCam();
+  }
+});
+
+/* ---------- Android geri tuşu ---------- */
+(function(){
+  const A=capPlugin('App');
+  if(!A||!A.addListener)return;
+  A.addListener('backButton',()=>{
+    const ov=document.querySelector('.ov');if(ov){ov.click();if(ov.isConnected)ov.remove();return}
+    if(S.sel)return clearSel();
+    if(S.locked){A.minimizeApp&&A.minimizeApp();return}
+    const n=S.view.name;
+    if(n==='import')return impCancel();
+    if(n==='edit')return actions.retake();
+    if(n==='capture')return actions.backFromCam();
+    if(n==='review')return actions.backClass();
+    if(n==='class'||n==='settings'||n==='missing'){S.view={name:'home'};return render()}
+    A.exitApp&&A.exitApp();
+  });
+})();
+
+/* ---------- Genel hata yakalama ---------- */
+let errT=0;
+const onFail=e=>{
+  console.error(e&&(e.reason||e.error)||e);
+  const n=Date.now();if(n-errT<4000)return;errT=n;
+  toast('Beklenmeyen bir hata oluştu. İşlem tamamlanmamış olabilir');
+};
+window.addEventListener('unhandledrejection',onFail);
+window.addEventListener('error',onFail);
+async function cleanCache(){
+  try{
+    const C=window.Capacitor;if(!(C&&C.isNativePlatform&&C.isNativePlatform()))return;
+    const FS=capPlugin('Filesystem');if(!FS||!FS.readdir)return;
+    const r=await FS.readdir({path:'',directory:'CACHE'});
+    for(const f of (r.files||[])){
+      const n=typeof f==='string'?f:f.name;
+      if(/\.(zip|pdf)$/i.test(n))await FS.deleteFile({path:n,directory:'CACHE'}).catch(()=>{});
+    }
+  }catch(e){}
+}
+
+/* ---------- Başlat ---------- */
+(async function boot(){
+  $('#app').innerHTML='<div class="empty">Yükleniyor…</div>';
+  await loadAll();
+  if(S.pin)S.locked=true;
+  render();
+  if(!S.locked&&!S.seenGuide&&!S.classes.length)showGuide().then(()=>{S.seenGuide=1;dbPut('meta',{key:'seenGuide',value:1})});
+  checkAll();
+  cleanCache();
+  setTimeout(loadFace,1200);
+})();
+})();
+</script>
+</body>
+</html>

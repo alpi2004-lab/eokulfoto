@@ -1,0 +1,28 @@
+<resources>
+    <string name="app_name">Okul Foto</string>
+    <string name="cd_back">Geri</string>
+    <string name="cd_settings">Ayarlar</string>
+    <string name="cd_options">Seçenekler</string>
+    <string name="cd_class_options">Sınıf seçenekleri</string>
+    <string name="cd_capture_photo">Fotoğraf çek</string>
+    <string name="cd_switch_camera">Kamerayı çevir</string>
+    <string name="cd_toggle_torch">Feneri aç veya kapat</string>
+    <string name="cd_student_photo">Öğrenci fotoğrafı</string>
+    <string name="cd_app_logo">Okul Foto simgesi</string>
+    <string name="cd_pin_lock">Kilit simgesi</string>
+    <string name="cd_clear_search">Aramayı temizle</string>
+    <string name="title_home">Okul Foto</string>
+    <string name="title_settings">Ayarlar</string>
+    <string name="title_missing">Eksik ve hatalı</string>
+    <string name="title_review">Kontrol ekranı</string>
+    <string name="title_edit">Kırpmayı düzenle</string>
+    <string name="title_import">Galeriden aktar</string>
+    <string name="action_add_class">Sınıf ekle</string>
+    <string name="action_take_photo">Fotoğraf çek</string>
+    <string name="action_export">Dışa aktar</string>
+    <string name="action_export_all">Tümünü dışa aktar</string>
+    <string name="action_save">Kaydet</string>
+    <string name="action_cancel">Vazgeç</string>
+    <string name="action_delete">Sil</string>
+    <string name="action_unlock">Kilidi aç</string>
+</resources>
