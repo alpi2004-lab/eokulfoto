@@ -28,6 +28,8 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.RotateLeft
 import androidx.compose.material.icons.automirrored.filled.RotateRight
 import androidx.compose.material.icons.filled.AutoFixHigh
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Refresh
@@ -106,6 +108,10 @@ fun EditorScreen(
     val missingRosterNos = uiState.studentsFor(session.classId)
         .filter { it.isRoster && !it.hasPhoto }
         .map { it.studentNo }
+    val existingPhotoNos = remember(uiState.students, session.classId) {
+        uiState.studentsFor(session.classId).filter { it.hasPhoto }.map { it.studentNo }.toSet()
+    }
+    var showQualityDetails by remember { mutableStateOf(false) }
 
     Scaffold(
         topBar = {
@@ -268,6 +274,70 @@ fun EditorScreen(
                             style = MaterialTheme.typography.bodySmall,
                             fontWeight = FontWeight.SemiBold
                         )
+                    }
+                }
+            }
+
+            session.qualityReport?.let { qr ->
+                Surface(
+                    color = if (qr.allPassed) sc.okBg else sc.warnBg,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { showQualityDetails = !showQualityDetails }
+                ) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = if (qr.allPassed) Icons.Filled.CheckCircle else Icons.Filled.Warning,
+                                    contentDescription = null,
+                                    tint = if (qr.allPassed) sc.ok else sc.warn,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    "Kalite kontrolü: ${qr.passedCount}/${qr.items.size} uygun",
+                                    color = if (qr.allPassed) sc.ok else sc.warn,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            Icon(
+                                if (showQualityDetails) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                                contentDescription = null,
+                                tint = if (qr.allPassed) sc.ok else sc.warn
+                            )
+                        }
+                        AnimatedVisibility(visible = showQualityDetails) {
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                qr.items.forEach { item ->
+                                    Row(
+                                        verticalAlignment = Alignment.Top,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = if (item.passed) Icons.Filled.CheckCircle else Icons.Filled.Error,
+                                            contentDescription = null,
+                                            tint = if (item.passed) sc.ok else sc.bad,
+                                            modifier = Modifier.size(15.dp).padding(top = 2.dp)
+                                        )
+                                        Text(
+                                            "${item.label}: ${item.detail}",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -461,6 +531,7 @@ fun EditorScreen(
             title = "Öğrenci numarası",
             confirmLabel = "Kaydet",
             helperText = helper,
+            existingPhotoNumbers = existingPhotoNos,
             onConfirm = { no, name ->
                 onSave(no, name)
             },

@@ -272,9 +272,9 @@ fun formatDateShort(millis: Long): String {
     return sdf.format(Date(millis))
 }
 
-fun localDateFileStamp(): String {
+fun localDateFileStamp(millis: Long = System.currentTimeMillis()): String {
     val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.US)
-    return sdf.format(Date())
+    return sdf.format(Date(millis))
 }
 
 fun isClassNameTaken(classes: List<ClassEntity>, name: String, exceptId: String? = null): Boolean {

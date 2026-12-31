@@ -13,15 +13,21 @@ import com.example.data.EditParams
 import com.example.data.OkulFotoRepository
 import com.example.data.OrigStorageStats
 import com.example.data.PhotoCheckResult
+import com.example.data.PhotoHistoryEntity
 import com.example.data.PhotoPreset
 import com.example.data.PhotoStatus
 import com.example.data.PhotoStorage
 import com.example.data.PinState
 import com.example.data.SettingsStore
+import com.example.data.ShootingLogEntity
 import com.example.data.StudentEntity
+import com.example.domain.ExcelEngine
+import com.example.domain.ExcelImportPreview
 import com.example.domain.ExportEngine
+import com.example.domain.ExportPreflightReport
 import com.example.domain.ImageEngine
 import com.example.domain.PinSecurity
+import com.example.domain.QualityReport
 import com.example.domain.TurkishLocale
 import com.example.domain.cleanStudentNo
 import com.example.domain.compareClassesByName
@@ -30,6 +36,7 @@ import com.example.domain.computeClassProgress
 import com.example.domain.extractStudentNoFromFilename
 import com.example.domain.formatMb
 import com.example.domain.isClassNameTaken
+import com.example.domain.localDateFileStamp
 import com.example.domain.parseNumberList
 import com.example.domain.photoStatusOf
 import com.example.domain.sanitizeFolderName
@@ -68,7 +75,8 @@ data class EditorSession(
     val bgWarningShown: Boolean = false,
     val estimatedKB: Double? = null,
     val keepOriginalOverride: Boolean = true,
-    val existingOriginalFile: File? = null
+    val existingOriginalFile: File? = null,
+    val qualityReport: QualityReport? = null
 )
 
 data class ImportItem(
@@ -113,7 +121,12 @@ data class MainUiState(
     val storageUsedBytes: Long = 0L,
     val origStats: OrigStorageStats = OrigStorageStats(0, 0L, 0L),
     val pinError: String? = null,
-    val lastUsedNoByClass: Map<String, String> = emptyMap()
+    val lastUsedNoByClass: Map<String, String> = emptyMap(),
+    val photoHistory: List<PhotoHistoryEntity> = emptyList(),
+    val shootingLogs: List<ShootingLogEntity> = emptyList(),
+    val autoBackups: List<File> = emptyList(),
+    val excelPreview: ExcelImportPreview? = null,
+    val excelTargetClassId: String? = null
 ) {
     fun studentsFor(classId: String): List<StudentEntity> =
         students.filter { it.classId == classId }.sortedWith(::compareStudentsByNo)
@@ -128,6 +141,7 @@ data class MainUiState(
         photoStatusOf(student, checks[student.id])
 
     val totalPhotos: Int get() = students.count { it.hasPhoto }
+    val totalOk: Int get() = students.count { it.hasPhoto && statusOf(it) == PhotoStatus.OK }
     val totalBad: Int get() = students.count { it.hasPhoto && statusOf(it) == PhotoStatus.BAD }
     val totalMissingKnown: Int get() = students.count { !it.hasPhoto }
     val totalUnknownMissing: Int
@@ -135,7 +149,27 @@ data class MainUiState(
             val count = students.count { it.classId == cls.id }
             if (cls.targetSize > 0) (cls.targetSize - count).coerceAtLeast(0) else 0
         }
+    val totalMissingAll: Int get() = totalMissingKnown + totalUnknownMissing
     val totalIssueCount: Int get() = totalBad + totalMissingKnown + totalUnknownMissing
+    val totalExpectedStudents: Int
+        get() = classes.sumOf { cls ->
+            val count = students.count { it.classId == cls.id }
+            maxOf(count, cls.targetSize)
+        }
+    val completionPercent: Int
+        get() {
+            val exp = totalExpectedStudents
+            return if (exp > 0) ((totalPhotos * 100f) / exp).toInt().coerceIn(0, 100) else 0
+        }
+    val completedClassCount: Int
+        get() = classes.count { cls ->
+            val list = students.filter { it.classId == cls.id }
+            val prog = computeClassProgress(cls, list, checks)
+            prog.effectiveTotal > 0 && prog.okCount >= prog.effectiveTotal && prog.badCount == 0
+        }
+    val activeClassCount: Int get() = (classes.size - completedClassCount).coerceAtLeast(0)
+    val totalShots: Int get() = shootingLogs.size
+    val totalRetakes: Int get() = shootingLogs.count { it.isRetake }
 }
 
 class OkulFotoViewModel(application: Application) : AndroidViewModel(application) {
@@ -156,6 +190,7 @@ class OkulFotoViewModel(application: Application) : AndroidViewModel(application
     val events: SharedFlow<UiEvent> = _events.asSharedFlow()
 
     private var previewJob: Job? = null
+    private var autoBackupJob: Job? = null
     private var backgroundedAtMillis: Long = 0L
     private var initializedLock = false
 
@@ -194,6 +229,7 @@ class OkulFotoViewModel(application: Application) : AndroidViewModel(application
                 }
                 val storageBytes = withContext(Dispatchers.IO) { photoStorage.totalUsedBytes() }
                 val origStats = withContext(Dispatchers.IO) { computeOrigStats(classes, students) }
+                val backups = withContext(Dispatchers.IO) { photoStorage.listAutoBackups() }
 
                 _uiState.update { prev ->
                     prev.copy(
@@ -207,9 +243,19 @@ class OkulFotoViewModel(application: Application) : AndroidViewModel(application
                         seenGuide = seenGuide,
                         lastBackupMillis = lastBackup,
                         storageUsedBytes = storageBytes,
-                        origStats = origStats
+                        origStats = origStats,
+                        autoBackups = backups
                     )
                 }
+            }
+        }
+
+        viewModelScope.launch {
+            combine(
+                repository.historyFlow,
+                repository.shootingLogsFlow
+            ) { history, logs -> history to logs }.collect { (history, logs) ->
+                _uiState.update { it.copy(photoHistory = history, shootingLogs = logs) }
             }
         }
     }
@@ -490,6 +536,172 @@ class OkulFotoViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun addSingleStudent(classId: String, rawNo: String, rawName: String, isRoster: Boolean = true) {
+        val no = cleanStudentNo(rawNo, _uiState.value.rules.numericNo)
+        if (no.isEmpty()) return emitToast("Geçerli bir öğrenci numarası girin")
+        val duplicate = _uiState.value.students.any { it.classId == classId && it.studentNo == no }
+        if (duplicate) return emitToast("Bu numara bu sınıfta zaten kayıtlı")
+        viewModelScope.launch {
+            repository.saveStudent(
+                StudentEntity(
+                    id = UUID.randomUUID().toString(),
+                    classId = classId,
+                    studentNo = no,
+                    fullName = rawName.trim(),
+                    isRoster = isRoster
+                )
+            )
+            emitToast("No $no eklendi")
+        }
+    }
+
+    fun bulkDeleteStudents(studentIds: Set<String>) {
+        if (studentIds.isEmpty()) return
+        viewModelScope.launch {
+            repository.deleteStudents(studentIds)
+            emitToast("${studentIds.size} öğrenci kaydı silindi")
+        }
+    }
+
+    fun bulkSetRoster(studentIds: Set<String>, isRoster: Boolean) {
+        if (studentIds.isEmpty()) return
+        val targets = _uiState.value.students.filter { it.id in studentIds }.map { it.copy(isRoster = isRoster) }
+        viewModelScope.launch {
+            repository.saveStudents(targets)
+            emitToast(if (isRoster) "${targets.size} öğrenci listeye alındı" else "${targets.size} öğrenci listeden çıkarıldı")
+        }
+    }
+
+    fun bulkMoveStudents(studentIds: Set<String>, targetClassId: String) {
+        if (studentIds.isEmpty()) return
+        viewModelScope.launch {
+            val targets = _uiState.value.students.filter { it.id in studentIds && it.classId != targetClassId }
+            if (targets.isEmpty()) return@launch
+            var moved = 0
+            var skipped = 0
+            val existingNos = repository.getStudentsForClass(targetClassId).map { it.studentNo }.toMutableSet()
+            for (s in targets) {
+                if (s.studentNo in existingNos) {
+                    skipped++
+                    continue
+                }
+                repository.saveStudent(s.copy(classId = targetClassId))
+                existingNos.add(s.studentNo)
+                moved++
+            }
+            val msg = if (skipped > 0) "$moved öğrenci taşındı ($skipped numara çakıştığı için atlandı)"
+            else "$moved öğrenci taşındı"
+            emitToast(msg)
+        }
+    }
+
+    fun getHistoryForStudent(studentId: String): List<PhotoHistoryEntity> =
+        _uiState.value.photoHistory.filter { it.studentId == studentId }.sortedByDescending { it.timestamp }
+
+    fun parseExcelImport(uri: Uri, targetClassId: String?) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(busyMessage = "Excel/CSV dosyası okunuyor…") }
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val name = resolveDisplayName(uri)
+                    ExcelEngine.parseStudentFile(
+                        context = getApplication(),
+                        uri = uri,
+                        displayName = name,
+                        numericOnly = _uiState.value.rules.numericNo
+                    )
+                }
+            }
+            _uiState.update { it.copy(busyMessage = null) }
+            result.onSuccess { preview ->
+                if (preview.rows.isEmpty()) {
+                    emitToast("Dosyada geçerli öğrenci satırı bulunamadı")
+                } else {
+                    _uiState.update { it.copy(excelPreview = preview, excelTargetClassId = targetClassId) }
+                }
+            }.onFailure { err ->
+                emitToast("Dosya okunamadı: ${err.localizedMessage ?: "biçim hatası"}")
+            }
+        }
+    }
+
+    fun dismissExcelPreview() {
+        _uiState.update { it.copy(excelPreview = null, excelTargetClassId = null) }
+    }
+
+    fun confirmExcelImport(fallbackClassId: String?) {
+        val preview = _uiState.value.excelPreview ?: return
+        dismissExcelPreview()
+        viewModelScope.launch {
+            _uiState.update { it.copy(busyMessage = "Öğrenciler aktarılıyor…") }
+            var added = 0
+            var updated = 0
+            var createdClasses = 0
+            withContext(Dispatchers.IO) {
+                val classes = repository.getAllClasses().toMutableList()
+                val students = repository.getAllStudents().toMutableList()
+                for (row in preview.rows) {
+                    val cls = if (!row.className.isNullOrBlank()) {
+                        val found = classes.firstOrNull {
+                            it.name.trim().lowercase(TurkishLocale.TR) == row.className.trim().lowercase(TurkishLocale.TR)
+                        }
+                        found ?: ClassEntity(
+                            id = UUID.randomUUID().toString(),
+                            name = row.className.trim(),
+                            targetSize = 0
+                        ).also {
+                            repository.saveClass(it)
+                            classes.add(it)
+                            createdClasses++
+                        }
+                    } else if (fallbackClassId != null) {
+                        classes.firstOrNull { it.id == fallbackClassId }
+                    } else null
+                    if (cls == null) continue
+
+                    val existing = students.firstOrNull { it.classId == cls.id && it.studentNo == row.studentNo }
+                    if (existing != null) {
+                        val merged = existing.copy(
+                            isRoster = true,
+                            fullName = row.fullName.ifBlank { existing.fullName }
+                        )
+                        if (merged != existing) {
+                            repository.saveStudent(merged)
+                            students[students.indexOf(existing)] = merged
+                            updated++
+                        }
+                    } else {
+                        val created = StudentEntity(
+                            id = UUID.randomUUID().toString(),
+                            classId = cls.id,
+                            studentNo = row.studentNo,
+                            fullName = row.fullName,
+                            isRoster = true
+                        )
+                        repository.saveStudent(created)
+                        students.add(created)
+                        added++
+                    }
+                }
+                // Update class target sizes where roster exceeds current target
+                for (c in classes) {
+                    val rosterCount = students.count { it.classId == c.id && it.isRoster }
+                    if (rosterCount > c.targetSize) {
+                        repository.saveClass(c.copy(targetSize = rosterCount))
+                    }
+                }
+            }
+            _uiState.update { it.copy(busyMessage = null) }
+            val parts = buildList {
+                if (added > 0) add("$added yeni öğrenci")
+                if (updated > 0) add("$updated güncellendi")
+                if (createdClasses > 0) add("$createdClasses yeni sınıf")
+            }
+            emitToast(if (parts.isEmpty()) "Değişiklik yapılmadı" else "Excel aktarımı: ${parts.joinToString(", ")}")
+            triggerAutoBackupIfEnabled()
+        }
+    }
+
     fun suggestNextNumber(classId: String): String {
         val students = _uiState.value.studentsFor(classId)
         val firstMissingRoster = students.firstOrNull { it.isRoster && !it.hasPhoto }
@@ -538,7 +750,8 @@ class OkulFotoViewModel(application: Application) : AndroidViewModel(application
                 isRecrop = false,
                 chainMissing = chainMissing,
                 returnRoute = returnRoute,
-                keepOriginalOverride = rules.keepOriginal
+                keepOriginalOverride = rules.keepOriginal,
+                qualityReport = analysis.qualityReport
             )
             _editor.value?.let { old -> if (old.sourceBitmap !== bitmap) old.sourceBitmap.recycle() }
             _editor.value = session
@@ -549,6 +762,94 @@ class OkulFotoViewModel(application: Application) : AndroidViewModel(application
             } else {
                 _events.tryEmit(UiEvent.Navigate("editor"))
             }
+        }
+    }
+
+    /**
+     * Direct save from CaptureScreen instant post-capture preview (skips full editor round-trip).
+     */
+    fun saveDirectFromCapture(
+        bitmap: Bitmap,
+        classId: String,
+        studentId: String,
+        onSaved: (StudentEntity?) -> Unit
+    ) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(busyMessage = "Fotoğraf işleniyor ve kaydediliyor…") }
+            val rules = _uiState.value.rules
+            val savedResult = withContext(Dispatchers.Default) {
+                val analysis = ImageEngine.analyzeAndPrepare(bitmap, rules)
+                val processed = ImageEngine.renderFinalAndEncode(
+                    src = bitmap,
+                    params = analysis.initialParams,
+                    rules = rules,
+                    existingFlags = analysis.flags
+                )
+                Triple(analysis, processed, rules)
+            }
+            val (analysis, processed, usedRules) = savedResult
+            val now = System.currentTimeMillis()
+            val savedStudent = withContext(Dispatchers.IO) {
+                val target = repository.getStudentById(studentId) ?: return@withContext null
+                val isRetake = target.hasPhoto
+                photoStorage.writePhoto(target.id, processed.jpegBytes)
+                val hasOrig = if (usedRules.keepOriginal) {
+                    photoStorage.writeOriginal(target.id, ImageEngine.saveOriginalBytes(bitmap))
+                    true
+                } else target.hasOriginal
+                val statusStr = if (processed.flags.isEmpty()) "OK" else "BAD"
+                val updated = target.copy(
+                    hasPhoto = true,
+                    hasOriginal = hasOrig,
+                    photoTimestamp = now,
+                    photoWidth = processed.bitmap.width,
+                    photoHeight = processed.bitmap.height,
+                    photoSizeBytes = processed.jpegBytes.size.toLong(),
+                    flagsCsv = processed.flags.joinToString("|"),
+                    editParamsJson = if (hasOrig) analysis.initialParams.toJson() else null,
+                    retakeCount = target.retakeCount + if (isRetake) 1 else 0,
+                    lastStatus = statusStr
+                )
+                repository.saveStudent(updated)
+                repository.recordHistory(
+                    PhotoHistoryEntity(
+                        id = UUID.randomUUID().toString(),
+                        studentId = updated.id,
+                        timestamp = now,
+                        action = if (isRetake) "Yeniden çekim" else "İlk çekim",
+                        width = processed.bitmap.width,
+                        height = processed.bitmap.height,
+                        sizeBytes = processed.jpegBytes.size.toLong(),
+                        note = if (processed.flags.isNotEmpty()) processed.flags.joinToString(", ") else "Hızlı onay"
+                    )
+                )
+                repository.recordShootingLog(
+                    ShootingLogEntity(
+                        id = UUID.randomUUID().toString(),
+                        dateKey = localDateFileStamp(now),
+                        timestamp = now,
+                        studentId = updated.id,
+                        classId = classId,
+                        isRetake = isRetake
+                    )
+                )
+                updated
+            }
+            processed.bitmap.recycle()
+            _uiState.update {
+                val updatedMap = if (savedStudent != null) {
+                    it.lastUsedNoByClass + (classId to savedStudent.studentNo)
+                } else it.lastUsedNoByClass
+                it.copy(busyMessage = null, lastUsedNoByClass = updatedMap)
+            }
+            if (savedStudent != null) {
+                val kbText = String.format(TurkishLocale.TR, "%.1f", processed.jpegBytes.size / 1024.0)
+                emitToast("No ${savedStudent.studentNo} kaydedildi · $kbText KB")
+                triggerAutoBackupIfEnabled()
+            } else {
+                emitToast("Öğrenci kaydı bulunamadı")
+            }
+            onSaved(savedStudent)
         }
     }
 
@@ -774,6 +1075,15 @@ class OkulFotoViewModel(application: Application) : AndroidViewModel(application
                         fullNameOverride.trim()
                     } else targetStudent.fullName
 
+                    val isRetake = targetStudent.hasPhoto && !session.isRecrop
+                    val actionLabel = when {
+                        session.isRecrop -> "Kırpma düzenleme"
+                        isRetake -> "Yeniden çekim"
+                        session.isBatchImport -> "Galeri aktarımı"
+                        else -> "İlk çekim"
+                    }
+                    val statusStr = if (processed.flags.isEmpty()) "OK" else "BAD"
+
                     val updated = targetStudent.copy(
                         fullName = updatedName,
                         hasPhoto = true,
@@ -783,9 +1093,35 @@ class OkulFotoViewModel(application: Application) : AndroidViewModel(application
                         photoHeight = processed.bitmap.height,
                         photoSizeBytes = processed.jpegBytes.size.toLong(),
                         flagsCsv = processed.flags.joinToString("|"),
-                        editParamsJson = if (hasOrig) session.params.toJson() else null
+                        editParamsJson = if (hasOrig) session.params.toJson() else null,
+                        retakeCount = targetStudent.retakeCount + if (isRetake) 1 else 0,
+                        lastStatus = statusStr
                     )
                     repository.saveStudent(updated)
+                    repository.recordHistory(
+                        PhotoHistoryEntity(
+                            id = UUID.randomUUID().toString(),
+                            studentId = updated.id,
+                            timestamp = now,
+                            action = actionLabel,
+                            width = processed.bitmap.width,
+                            height = processed.bitmap.height,
+                            sizeBytes = processed.jpegBytes.size.toLong(),
+                            note = processed.flags.joinToString(", ")
+                        )
+                    )
+                    if (!session.isRecrop) {
+                        repository.recordShootingLog(
+                            ShootingLogEntity(
+                                id = UUID.randomUUID().toString(),
+                                dateKey = localDateFileStamp(now),
+                                timestamp = now,
+                                studentId = updated.id,
+                                classId = session.classId,
+                                isRetake = isRetake
+                            )
+                        )
+                    }
                 }
                 processed.bitmap.recycle()
 
@@ -798,6 +1134,7 @@ class OkulFotoViewModel(application: Application) : AndroidViewModel(application
                     it.copy(lastUsedNoByClass = it.lastUsedNoByClass + (session.classId to targetStudent.studentNo))
                 }
                 emitToast("No ${targetStudent.studentNo} kaydedildi · $kbText KB$bgNote")
+                triggerAutoBackupIfEnabled()
 
                 val wasBatch = session.isBatchImport
                 val wasChain = session.chainMissing
@@ -947,16 +1284,42 @@ class OkulFotoViewModel(application: Application) : AndroidViewModel(application
                     photoStorage.writeOriginal(target.id, ImageEngine.saveOriginalBytes(bmp))
                     true
                 } else target.hasOriginal
+                val isRetake = target.hasPhoto
+                val now = System.currentTimeMillis()
                 repository.saveStudent(
                     target.copy(
                         hasPhoto = true,
                         hasOriginal = hasOrig,
-                        photoTimestamp = System.currentTimeMillis(),
+                        photoTimestamp = now,
                         photoWidth = processed.bitmap.width,
                         photoHeight = processed.bitmap.height,
                         photoSizeBytes = processed.jpegBytes.size.toLong(),
                         flagsCsv = processed.flags.joinToString("|"),
-                        editParamsJson = if (hasOrig) params.toJson() else null
+                        editParamsJson = if (hasOrig) params.toJson() else null,
+                        retakeCount = target.retakeCount + if (isRetake) 1 else 0,
+                        lastStatus = if (processed.flags.isEmpty()) "OK" else "BAD"
+                    )
+                )
+                repository.recordHistory(
+                    PhotoHistoryEntity(
+                        id = UUID.randomUUID().toString(),
+                        studentId = target.id,
+                        timestamp = now,
+                        action = if (isRetake) "Galeri yenileme" else "Galeri aktarımı",
+                        width = processed.bitmap.width,
+                        height = processed.bitmap.height,
+                        sizeBytes = processed.jpegBytes.size.toLong(),
+                        note = processed.flags.joinToString(", ")
+                    )
+                )
+                repository.recordShootingLog(
+                    ShootingLogEntity(
+                        id = UUID.randomUUID().toString(),
+                        dateKey = localDateFileStamp(now),
+                        timestamp = now,
+                        studentId = target.id,
+                        classId = imp.classId,
+                        isRetake = isRetake
                     )
                 )
             }
@@ -1134,15 +1497,21 @@ class OkulFotoViewModel(application: Application) : AndroidViewModel(application
 
     // ---------- Export / Backup / Restore ----------
 
+    fun getPreflightReport(classIds: List<String>, onlyStudentIds: Set<String>? = null): ExportPreflightReport {
+        val state = _uiState.value
+        val targets = state.classes.filter { it.id in classIds }
+        return ExportEngine.buildPreflightReport(targets, state.students, state.checks, onlyStudentIds)
+    }
+
     fun exportZip(classIds: List<String>, label: String, onlyStudentIds: Set<String>? = null) {
         val state = _uiState.value
         val targets = state.classes.filter { it.id in classIds }
         if (targets.isEmpty()) return
         viewModelScope.launch {
-            _uiState.update { it.copy(busyMessage = "ZIP hazırlanıyor…") }
+            _uiState.update { it.copy(busyMessage = "ZIP hazırlanıyor ve doğrulanıyor…") }
             val result = withContext(Dispatchers.IO) {
                 runCatching {
-                    ExportEngine.buildEokulZip(
+                    ExportEngine.buildEokulZipVerified(
                         repository = repository,
                         classes = targets,
                         allStudents = state.students,
@@ -1154,15 +1523,15 @@ class OkulFotoViewModel(application: Application) : AndroidViewModel(application
                 }
             }
             _uiState.update { it.copy(busyMessage = null) }
-            result.onSuccess { file ->
+            result.onSuccess { zipRes ->
                 if (onlyStudentIds == null) {
                     val now = System.currentTimeMillis()
                     targets.forEach { repository.saveClass(it.copy(deliveredAt = now)) }
                 }
-                ExportEngine.shareFile(getApplication(), file, "application/zip", "ZIP dosyasını paylaş")
+                ExportEngine.shareFile(getApplication(), zipRes.file, "application/zip", "ZIP dosyasını paylaş")
+                val verifyText = if (zipRes.verifiedOk) "bütünlük doğrulandı" else "doğrulama uyarısı!"
                 emitToast(
-                    if (onlyStudentIds != null) "${onlyStudentIds.size} fotoğraf ZIP olarak hazırlandı"
-                    else "ZIP hazır · sınıf teslim edildi olarak işaretlendi"
+                    "${zipRes.entryCount} fotoğraf ZIP hazır · $verifyText"
                 )
             }.onFailure { err ->
                 emitToast("ZIP oluşturulamadı: ${err.localizedMessage ?: "hata"}")
@@ -1194,6 +1563,95 @@ class OkulFotoViewModel(application: Application) : AndroidViewModel(application
                 emitToast("PDF albümü hazırlandı")
             }.onFailure { err ->
                 emitToast("PDF oluşturulamadı: ${err.localizedMessage ?: "hata"}")
+            }
+        }
+    }
+
+    fun exportStatusReportXlsx() {
+        val state = _uiState.value
+        if (state.classes.isEmpty()) {
+            emitToast("Raporlanacak veri yok")
+            return
+        }
+        viewModelScope.launch {
+            _uiState.update { it.copy(busyMessage = "Excel raporu hazırlanıyor…") }
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    ExcelEngine.buildStatusReportXlsx(
+                        exportsDir = photoStorage.exportsDir,
+                        classes = state.classes,
+                        students = state.students,
+                        checks = state.checks,
+                        logs = state.shootingLogs
+                    )
+                }
+            }
+            _uiState.update { it.copy(busyMessage = null) }
+            result.onSuccess { file ->
+                ExportEngine.shareFile(
+                    getApplication(),
+                    file,
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    "Excel raporunu paylaş"
+                )
+                emitToast("Excel (.xlsx) durum raporu hazır")
+            }.onFailure { err ->
+                emitToast("Excel raporu oluşturulamadı: ${err.localizedMessage ?: "hata"}")
+            }
+        }
+    }
+
+    fun exportSummaryReportPdf() {
+        val state = _uiState.value
+        if (state.classes.isEmpty()) {
+            emitToast("Raporlanacak veri yok")
+            return
+        }
+        viewModelScope.launch {
+            _uiState.update { it.copy(busyMessage = "Özet PDF raporu hazırlanıyor…") }
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    ExportEngine.buildSummaryReportPdf(
+                        exportsDir = photoStorage.exportsDir,
+                        classes = state.classes,
+                        students = state.students,
+                        checks = state.checks,
+                        logs = state.shootingLogs
+                    )
+                }
+            }
+            _uiState.update { it.copy(busyMessage = null) }
+            result.onSuccess { file ->
+                ExportEngine.shareFile(getApplication(), file, "application/pdf", "Özet PDF raporunu paylaş")
+                emitToast("PDF özet raporu hazır")
+            }.onFailure { err ->
+                emitToast("PDF raporu oluşturulamadı: ${err.localizedMessage ?: "hata"}")
+            }
+        }
+    }
+
+    fun triggerAutoBackupIfEnabled() {
+        if (!_uiState.value.rules.autoBackup || _uiState.value.classes.isEmpty()) return
+        autoBackupJob?.cancel()
+        autoBackupJob = viewModelScope.launch(Dispatchers.IO) {
+            delay(2500L)
+            runCatching {
+                val classes = repository.getAllClasses()
+                val students = repository.getAllStudents()
+                if (classes.isEmpty()) return@runCatching
+                ExportEngine.buildBackupZip(
+                    repository = repository,
+                    classes = classes,
+                    students = students,
+                    rules = _uiState.value.rules,
+                    includeOriginals = false,
+                    targetDir = photoStorage.backupsDir,
+                    prefix = "oto-yedek"
+                )
+                photoStorage.pruneAutoBackups(keepCount = 3)
+                settingsStore.setLastBackup(System.currentTimeMillis())
+                val updatedList = photoStorage.listAutoBackups()
+                _uiState.update { it.copy(autoBackups = updatedList) }
             }
         }
     }
@@ -1246,6 +1704,10 @@ class OkulFotoViewModel(application: Application) : AndroidViewModel(application
                 emitToast("Geri yüklenemedi: ${err.localizedMessage ?: "geçersiz dosya"}")
             }
         }
+    }
+
+    fun restoreLocalBackup(file: File, replaceAll: Boolean) {
+        restoreBackup(Uri.fromFile(file), replaceAll)
     }
 
     fun exportLabelForClass(cls: ClassEntity): String =

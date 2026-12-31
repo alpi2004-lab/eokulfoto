@@ -45,17 +45,32 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Cameraswitch
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Crop
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.FlashOff
 import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.style.TextOverflow
+import com.example.data.PhotoStatus
+import com.example.ui.components.StatusBadge
+import com.example.ui.theme.JetBrainsMono
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -133,8 +148,9 @@ fun CaptureScreen(
     cls: ClassEntity,
     targetStudent: StudentEntity?,
     onBack: () -> Unit,
-    onCapturedBitmap: (Bitmap, Boolean) -> Unit,
-    onPickedUri: (android.net.Uri) -> Unit,
+    onCapturedBitmap: (Bitmap, Boolean, String?) -> Unit,
+    onQuickSaveBitmap: (Bitmap, String, (StudentEntity?) -> Unit) -> Unit,
+    onPickedUri: (android.net.Uri, String?) -> Unit,
     onFlipCamera: () -> Unit,
     onToggleAutoShoot: () -> Unit,
     onSelectPreset: (PhotoPreset) -> Unit
@@ -156,10 +172,21 @@ fun CaptureScreen(
         hasCameraPermission = granted
     }
 
+    val classStudents = remember(uiState.students, cls.id) { uiState.studentsFor(cls.id) }
+    var activeStudentId by remember(targetStudent?.id) { mutableStateOf(targetStudent?.id) }
+    val activeStudent = remember(classStudents, activeStudentId) {
+        classStudents.firstOrNull { it.id == activeStudentId }
+    }
+    val activeIndex = remember(classStudents, activeStudent?.id) {
+        classStudents.indexOfFirst { it.id == activeStudent?.id }
+    }
+    var pendingCaptureBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var showStudentPicker by remember { mutableStateOf(false) }
+
     val photoPickerLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.PickVisualMedia()
     ) { uri ->
-        if (uri != null) onPickedUri(uri)
+        if (uri != null) onPickedUri(uri, activeStudent?.id)
     }
 
     LaunchedEffect(Unit) {
@@ -205,6 +232,7 @@ fun CaptureScreen(
         onDispose {
             analyzerExecutor.shutdown()
             liveDetector.close()
+            pendingCaptureBitmap?.let { if (!it.isRecycled) it.recycle() }
         }
     }
 
@@ -215,9 +243,18 @@ fun CaptureScreen(
         }
     }
 
+    fun advanceToNextStudent(afterId: String?) {
+        if (classStudents.isEmpty()) return
+        val idx = classStudents.indexOfFirst { it.id == afterId }
+        val rotated = if (idx >= 0) classStudents.drop(idx + 1) + classStudents.take(idx) else classStudents
+        val nextMissing = rotated.firstOrNull { uiState.statusOf(it) == PhotoStatus.MISSING }
+        val nextFallback = if (idx >= 0 && idx + 1 < classStudents.size) classStudents[idx + 1] else classStudents.firstOrNull()
+        activeStudentId = (nextMissing ?: nextFallback)?.id
+    }
+
     fun triggerCapture(isAuto: Boolean) {
         val cap = imageCapture ?: return
-        if (isTakingPhoto) return
+        if (isTakingPhoto || pendingCaptureBitmap != null) return
         isTakingPhoto = true
         showFlashEffect = true
         cap.takePicture(
@@ -229,7 +266,11 @@ fun CaptureScreen(
                     showFlashEffect = false
                     isTakingPhoto = false
                     if (bmp != null) {
-                        onCapturedBitmap(bmp, isAuto || rules.quickSave)
+                        if (activeStudent != null) {
+                            pendingCaptureBitmap = bmp
+                        } else {
+                            onCapturedBitmap(bmp, isAuto || rules.quickSave, null)
+                        }
                     }
                 }
 
@@ -334,7 +375,6 @@ fun CaptureScreen(
         }, ContextCompat.getMainExecutor(context))
     }
 
-    val classStudents = uiState.studentsFor(cls.id)
     val progress = computeClassProgress(cls, classStudents, uiState.checks)
 
     Scaffold(
@@ -350,7 +390,7 @@ fun CaptureScreen(
                     Column {
                         Text(cls.name, style = MaterialTheme.typography.titleLarge)
                         Text(
-                            text = if (targetStudent != null) "No ${targetStudent.studentNo} için çekim"
+                            text = if (activeStudent != null) "Seri çekim · No ${activeStudent.studentNo}"
                             else formatStatSummary(progress),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -374,6 +414,68 @@ fun CaptureScreen(
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             ProgressStrip(progress = progress)
+
+            // Serial student switcher bar
+            if (classStudents.isNotEmpty()) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        IconButton(
+                            onClick = {
+                                val prev = if (activeIndex > 0) classStudents[activeIndex - 1] else classStudents.last()
+                                activeStudentId = prev.id
+                            },
+                            modifier = Modifier.testTag("capture_prev_student_btn")
+                        ) {
+                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Önceki öğrenci")
+                        }
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { showStudentPicker = true }
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(
+                                text = activeStudent?.let { "No ${it.studentNo}" + if (it.fullName.isNotBlank()) " · ${it.fullName}" else "" }
+                                    ?: "Öğrenci seç (otomatik numara)",
+                                fontFamily = if (activeStudent != null) JetBrainsMono else null,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            val sub = activeStudent?.let {
+                                if (it.hasPhoto) "Mevcut fotoğraf var · onay = üzerine yaz" else "Eksik fotoğraf · seri çekime hazır"
+                            } ?: "Dokunarak öğrenci seçin"
+                            Text(
+                                text = sub,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (activeStudent?.hasPhoto == true) sc.warn else MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        IconButton(
+                            onClick = {
+                                val next = if (activeIndex in 0 until classStudents.lastIndex) classStudents[activeIndex + 1] else classStudents.first()
+                                activeStudentId = next.id
+                            },
+                            modifier = Modifier.testTag("capture_next_student_btn")
+                        ) {
+                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Sonraki öğrenci")
+                        }
+                    }
+                }
+            }
 
             // Camera Preview Viewport
             Box(
@@ -680,6 +782,150 @@ fun CaptureScreen(
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text("${preset.name} · ${preset.width}×${preset.height} px · ${preset.minKB}–${preset.maxKB} KB")
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Instant Post-Capture Preview Overlay for Rapid Serial Mode
+    pendingCaptureBitmap?.let { captured ->
+        val st = activeStudent
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = Color(0xFF0A1116)
+        ) {
+            Column(
+                modifier = Modifier.fillMaxSize().navigationBarsPadding().padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = Color(0xFF17242E),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(12.dp)) {
+                        Text(
+                            text = st?.let { "No ${it.studentNo}" + if (it.fullName.isNotBlank()) " · ${it.fullName}" else "" } ?: "Önizleme",
+                            color = Color.White,
+                            fontFamily = JetBrainsMono,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        if (st?.hasPhoto == true) {
+                            Text(
+                                "Bu öğrencinin mevcut fotoğrafı var; onaylarsanız yenilenir ve geçmişe eklenir.",
+                                color = Color(0xFFF0B35A),
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                    }
+                }
+                Box(
+                    modifier = Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(16.dp)).background(Color.Black),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Image(
+                        bitmap = captured.asImageBitmap(),
+                        contentDescription = "Çekilen fotoğraf önizlemesi",
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+                if (st != null) {
+                    Button(
+                        onClick = {
+                            val bmp = captured
+                            pendingCaptureBitmap = null
+                            onQuickSaveBitmap(bmp, st.id) {
+                                if (rules.serialAdvance) advanceToNextStudent(st.id)
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth().height(52.dp).testTag("capture_approve_next_btn")
+                    ) {
+                        Icon(Icons.Filled.Check, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text(if (rules.serialAdvance) "Onayla ve Sonraki" else "Onayla ve Kaydet")
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = {
+                            val bmp = captured
+                            pendingCaptureBitmap = null
+                            onCapturedBitmap(bmp, false, st?.id)
+                        },
+                        modifier = Modifier.weight(1f).testTag("capture_edit_btn")
+                    ) {
+                        Icon(Icons.Filled.Crop, contentDescription = null, modifier = Modifier.size(16.dp), tint = Color.White)
+                        Spacer(Modifier.width(4.dp))
+                        Text("Düzenle", color = Color.White, maxLines = 1)
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            if (!captured.isRecycled) captured.recycle()
+                            pendingCaptureBitmap = null
+                        },
+                        modifier = Modifier.weight(1f).testTag("capture_retake_btn")
+                    ) {
+                        Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp), tint = Color.White)
+                        Spacer(Modifier.width(4.dp))
+                        Text("Yeniden çek", color = Color.White, maxLines = 1)
+                    }
+                    IconButton(
+                        onClick = {
+                            if (!captured.isRecycled) captured.recycle()
+                            pendingCaptureBitmap = null
+                        },
+                        modifier = Modifier.testTag("capture_discard_btn")
+                    ) {
+                        Icon(Icons.Filled.Delete, contentDescription = "Sil", tint = Color(0xFFF28B82))
+                    }
+                }
+            }
+        }
+    }
+
+    if (showStudentPicker) {
+        ModalBottomSheet(onDismissRequest = { showStudentPicker = false }) {
+            Column(
+                modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp).padding(bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text("Çekilecek öğrenciyi seç", style = MaterialTheme.typography.titleLarge)
+                LazyColumn(
+                    modifier = Modifier.fillMaxWidth().height(340.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    items(classStudents, key = { it.id }) { st ->
+                        val isSelected = st.id == activeStudent?.id
+                        Surface(
+                            onClick = {
+                                activeStudentId = st.id
+                                showStudentPicker = false
+                            },
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    "No ${st.studentNo}" + if (st.fullName.isNotBlank()) " · ${st.fullName}" else "",
+                                    fontFamily = JetBrainsMono,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                StatusBadge(status = uiState.statusOf(st))
+                            }
                         }
                     }
                 }

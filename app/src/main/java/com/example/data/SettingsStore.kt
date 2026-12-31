@@ -35,6 +35,8 @@ class SettingsStore(private val context: Context) {
         val DEFAULT_SHP = intPreferencesKey("rule_default_shp")
         val DEFAULT_PORT = intPreferencesKey("rule_default_port")
         val DEFAULT_BG = stringPreferencesKey("rule_default_bg")
+        val AUTO_BACKUP = booleanPreferencesKey("rule_auto_backup")
+        val SERIAL_ADVANCE = booleanPreferencesKey("rule_serial_advance")
 
         val SEEN_GUIDE = booleanPreferencesKey("seen_guide")
         val LAST_BACKUP = longPreferencesKey("last_backup")
@@ -67,7 +69,9 @@ class SettingsStore(private val context: Context) {
             showTips = p[Keys.SHOW_TIPS] ?: true,
             defaultSharpness = (p[Keys.DEFAULT_SHP] ?: 60).coerceIn(0, 100),
             defaultPortrait = (p[Keys.DEFAULT_PORT] ?: 0).coerceIn(0, 100),
-            defaultBg = BgMode.fromKey(p[Keys.DEFAULT_BG])
+            defaultBg = BgMode.fromKey(p[Keys.DEFAULT_BG]),
+            autoBackup = p[Keys.AUTO_BACKUP] ?: true,
+            serialAdvance = p[Keys.SERIAL_ADVANCE] ?: true
         )
     }
 
@@ -115,6 +119,8 @@ class SettingsStore(private val context: Context) {
             p[Keys.DEFAULT_SHP] = rules.defaultSharpness.coerceIn(0, 100)
             p[Keys.DEFAULT_PORT] = rules.defaultPortrait.coerceIn(0, 100)
             p[Keys.DEFAULT_BG] = rules.defaultBg.key
+            p[Keys.AUTO_BACKUP] = rules.autoBackup
+            p[Keys.SERIAL_ADVANCE] = rules.serialAdvance
         }
     }
 

@@ -26,14 +26,17 @@ import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DriveFileMove
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.ListAlt
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -73,9 +76,13 @@ import com.example.domain.compressNumberList
 import com.example.domain.computeClassProgress
 import com.example.domain.formatStatSummary
 import com.example.domain.parseClassSize
+import com.example.domain.ExportPreflightReport
 import com.example.ui.MainUiState
+import com.example.ui.components.AddStudentDialog
+import com.example.ui.components.BulkMoveClassDialog
 import com.example.ui.components.ConfirmDialog
 import com.example.ui.components.EditStudentDialog
+import com.example.ui.components.ExportPreflightDialog
 import com.example.ui.components.ExportSheet
 import com.example.ui.components.ProgressStrip
 import com.example.ui.components.SelectionActionBar
@@ -84,7 +91,7 @@ import com.example.ui.components.StudentRow
 import com.example.ui.components.TipText
 import java.io.File
 
-private enum class ClassFilter { ALL, MISSING, BAD }
+private enum class ClassFilter { ALL, OK, MISSING, BAD }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -97,15 +104,21 @@ fun ClassDetailScreen(
     onShootStudent: (studentId: String, chainMissing: Boolean) -> Unit,
     onRecropStudent: (String) -> Unit,
     onBatchImportUris: (List<android.net.Uri>) -> Unit,
+    onImportExcelUri: (android.net.Uri) -> Unit,
     onOpenReview: () -> Unit,
     onRenameClass: (String) -> Unit,
     onUpdateSize: (Int) -> Unit,
     onUpdateRoster: (String) -> Unit,
     onDeleteClass: () -> Unit,
+    onAddStudent: (no: String, name: String) -> Unit,
     onEditStudent: (studentId: String, no: String, name: String) -> Unit,
+    onBulkMoveStudents: (Set<String>, String) -> Unit,
+    onBulkSetRoster: (Set<String>, Boolean) -> Unit,
+    onBulkDeleteStudents: (Set<String>) -> Unit,
     onClearFlags: (String) -> Unit,
     onDeletePhoto: (String) -> Unit,
     onDeleteRecord: (String) -> Unit,
+    onBuildPreflight: (onlyIds: Set<String>?) -> ExportPreflightReport,
     onExportZip: (onlyIds: Set<String>?) -> Unit,
     onExportPdf: () -> Unit
 ) {
@@ -113,15 +126,18 @@ fun ClassDetailScreen(
     val progress = computeClassProgress(cls, allStudents, uiState.checks)
 
     var filter by remember { mutableStateOf(ClassFilter.ALL) }
-    if (filter == ClassFilter.MISSING && !progress.hasRoster) filter = ClassFilter.ALL
     var search by remember { mutableStateOf("") }
     var selectedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var showMenu by remember { mutableStateOf(false) }
+    var showAddStudent by remember { mutableStateOf(false) }
     var showRename by remember { mutableStateOf(false) }
     var showSize by remember { mutableStateOf(false) }
     var showRoster by remember { mutableStateOf(false) }
     var showDeleteClass by remember { mutableStateOf(false) }
+    var showBulkMove by remember { mutableStateOf(false) }
+    var showBulkDelete by remember { mutableStateOf(false) }
     var showExport by remember { mutableStateOf(false) }
+    var preflightOnlyIds by remember { mutableStateOf<Pair<Boolean, Set<String>?>?>(null) }
     var activeStudent by remember { mutableStateOf<StudentEntity?>(null) }
     var editDetailsStudent by remember { mutableStateOf<StudentEntity?>(null) }
     var deletePhotoStudent by remember { mutableStateOf<StudentEntity?>(null) }
@@ -133,13 +149,21 @@ fun ClassDetailScreen(
         if (uris.isNotEmpty()) onBatchImportUris(uris)
     }
 
+    val excelPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) onImportExcelUri(uri)
+    }
+
     val filtered = remember(allStudents, filter, search, uiState.checks) {
         val q = search.trim().lowercase(TurkishLocale.TR)
         allStudents.filter { s ->
+            val st = uiState.statusOf(s)
             val matchFilter = when (filter) {
                 ClassFilter.ALL -> true
-                ClassFilter.MISSING -> uiState.statusOf(s) == PhotoStatus.MISSING
-                ClassFilter.BAD -> uiState.statusOf(s) == PhotoStatus.BAD
+                ClassFilter.OK -> st == PhotoStatus.OK
+                ClassFilter.MISSING -> st == PhotoStatus.MISSING
+                ClassFilter.BAD -> st == PhotoStatus.BAD
             }
             val matchQuery = q.isEmpty() ||
                 s.studentNo.lowercase(TurkishLocale.TR).contains(q) ||
@@ -177,6 +201,26 @@ fun ClassDetailScreen(
                         }
                         DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
                             DropdownMenuItem(
+                                text = { Text("Öğrenci ekle") },
+                                leadingIcon = { Icon(Icons.Filled.PersonAdd, contentDescription = null) },
+                                onClick = { showMenu = false; showAddStudent = true }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Excel / CSV yükle") },
+                                leadingIcon = { Icon(Icons.Filled.UploadFile, contentDescription = null) },
+                                onClick = {
+                                    showMenu = false
+                                    excelPicker.launch(
+                                        arrayOf(
+                                            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                                            "text/csv",
+                                            "text/comma-separated-values",
+                                            "application/octet-stream"
+                                        )
+                                    )
+                                }
+                            )
+                            DropdownMenuItem(
                                 text = { Text("Sınıf mevcudu${if (cls.targetSize > 0) " (${cls.targetSize})" else ""}") },
                                 leadingIcon = { Icon(Icons.Filled.Group, contentDescription = null) },
                                 onClick = { showMenu = false; showSize = true }
@@ -203,22 +247,45 @@ fun ClassDetailScreen(
         },
         bottomBar = {
             if (selectionMode) {
-                SelectionActionBar(
-                    count = selectedIds.size,
-                    itemLabel = "fotoğraf",
-                    showDelete = false,
-                    primaryLabel = "ZIP al",
-                    onSelectAll = {
-                        val allWithPhoto = filtered.filter { it.hasPhoto }.map { it.id }.toSet()
-                        selectedIds = if (selectedIds.size == allWithPhoto.size) emptySet() else allWithPhoto
-                    },
-                    onCancel = { selectedIds = emptySet() },
-                    onDelete = {},
-                    onPrimary = {
-                        onExportZip(selectedIds)
-                        selectedIds = emptySet()
+                androidx.compose.foundation.layout.Column {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = { showBulkMove = true },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Filled.DriveFileMove, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Taşı", maxLines = 1)
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                onBulkSetRoster(selectedIds, true)
+                                selectedIds = emptySet()
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Listeye al", maxLines = 1)
+                        }
                     }
-                )
+                    SelectionActionBar(
+                        count = selectedIds.size,
+                        itemLabel = "kayıt",
+                        showDelete = true,
+                        primaryLabel = "ZIP al",
+                        onSelectAll = {
+                            val allFiltered = filtered.map { it.id }.toSet()
+                            selectedIds = if (selectedIds.size == allFiltered.size) emptySet() else allFiltered
+                        },
+                        onCancel = { selectedIds = emptySet() },
+                        onDelete = { showBulkDelete = true },
+                        onPrimary = {
+                            preflightOnlyIds = true to selectedIds
+                        }
+                    )
+                }
             }
         }
     ) { innerPadding ->
@@ -286,33 +353,74 @@ fun ClassDetailScreen(
                                 Text("Galeriden aktar", maxLines = 1)
                             }
                         }
-                    }
-                }
-
-                if (allStudents.isNotEmpty()) {
-                    // Filter chips
-                    item {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            FilterChip(
-                                selected = filter == ClassFilter.ALL,
-                                onClick = { filter = ClassFilter.ALL },
-                                label = { Text("Tümü ${allStudents.size}") }
-                            )
-                            if (progress.hasRoster) {
+                            OutlinedButton(
+                                onClick = { showAddStudent = true },
+                                modifier = Modifier.weight(1f).testTag("class_add_student_btn")
+                            ) {
+                                Icon(Icons.Filled.PersonAdd, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Öğrenci ekle", maxLines = 1)
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    excelPicker.launch(
+                                        arrayOf(
+                                            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                                            "text/csv",
+                                            "text/comma-separated-values",
+                                            "application/octet-stream"
+                                        )
+                                    )
+                                },
+                                modifier = Modifier.weight(1f).testTag("class_excel_import_btn")
+                            ) {
+                                Icon(Icons.Filled.UploadFile, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Excel yükle", maxLines = 1)
+                            }
+                        }
+                    }
+                }
+
+                if (allStudents.isNotEmpty()) {
+                    // Filter chips (scrollable on small phones)
+                    item {
+                        androidx.compose.foundation.lazy.LazyRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            item {
+                                FilterChip(
+                                    selected = filter == ClassFilter.ALL,
+                                    onClick = { filter = ClassFilter.ALL },
+                                    label = { Text("Tümü ${allStudents.size}") }
+                                )
+                            }
+                            item {
+                                FilterChip(
+                                    selected = filter == ClassFilter.OK,
+                                    onClick = { filter = ClassFilter.OK },
+                                    label = { Text("Tamamlanan ${progress.okCount}") }
+                                )
+                            }
+                            item {
                                 FilterChip(
                                     selected = filter == ClassFilter.MISSING,
                                     onClick = { filter = ClassFilter.MISSING },
                                     label = { Text("Eksik ${progress.missingCount}") }
                                 )
                             }
-                            FilterChip(
-                                selected = filter == ClassFilter.BAD,
-                                onClick = { filter = ClassFilter.BAD },
-                                label = { Text("Hatalı ${progress.badCount}") }
-                            )
+                            item {
+                                FilterChip(
+                                    selected = filter == ClassFilter.BAD,
+                                    onClick = { filter = ClassFilter.BAD },
+                                    label = { Text("Hatalı ${progress.badCount}") }
+                                )
+                            }
                         }
                     }
 
@@ -373,18 +481,14 @@ fun ClassDetailScreen(
                             selected = selected,
                             onClick = {
                                 if (selectionMode) {
-                                    if (student.hasPhoto) {
-                                        selectedIds = if (selected) selectedIds - student.id else selectedIds + student.id
-                                    }
+                                    selectedIds = if (selected) selectedIds - student.id else selectedIds + student.id
                                 } else {
                                     if (student.hasPhoto) onRecropStudent(student.id)
                                     else onShootStudent(student.id, false)
                                 }
                             },
                             onLongClick = {
-                                if (student.hasPhoto) {
-                                    selectedIds = if (selected) selectedIds - student.id else selectedIds + student.id
-                                }
+                                selectedIds = if (selected) selectedIds - student.id else selectedIds + student.id
                             },
                             onMoreClick = { activeStudent = student }
                         )
@@ -440,6 +544,9 @@ fun ClassDetailScreen(
     }
 
     activeStudent?.let { st ->
+        val hist = remember(st.id, uiState.photoHistory) {
+            uiState.photoHistory.filter { it.studentId == st.id }.sortedByDescending { it.timestamp }
+        }
         StudentOptionsSheet(
             student = st,
             photoFile = photoFileProvider(st.id),
@@ -451,7 +558,16 @@ fun ClassDetailScreen(
             onClearFlags = { onClearFlags(st.id) },
             onDeletePhoto = { deletePhotoStudent = st },
             onDeleteRecord = { onDeleteRecord(st.id) },
-            onDismiss = { activeStudent = null }
+            onDismiss = { activeStudent = null },
+            historyEntries = hist
+        )
+    }
+
+    if (showAddStudent) {
+        AddStudentDialog(
+            numericOnly = uiState.rules.numericNo,
+            onAdd = { no, name -> onAddStudent(no, name) },
+            onDismiss = { showAddStudent = false }
         )
     }
 
@@ -476,13 +592,53 @@ fun ClassDetailScreen(
         )
     }
 
+    if (showBulkMove) {
+        BulkMoveClassDialog(
+            classes = uiState.classes,
+            currentClassId = cls.id,
+            selectedCount = selectedIds.size,
+            onMoveTo = { destId ->
+                onBulkMoveStudents(selectedIds, destId)
+                selectedIds = emptySet()
+            },
+            onDismiss = { showBulkMove = false }
+        )
+    }
+
+    if (showBulkDelete) {
+        ConfirmDialog(
+            title = "${selectedIds.size} kayıt silinsin mi?",
+            message = "Seçili öğrencilerin kayıtları ve varsa fotoğrafları kalıcı olarak silinecek.",
+            confirmLabel = "Sil",
+            isDanger = true,
+            onConfirm = {
+                onBulkDeleteStudents(selectedIds)
+                selectedIds = emptySet()
+            },
+            onDismiss = { showBulkDelete = false }
+        )
+    }
+
     if (showExport) {
         ExportSheet(
             hasBadPhotos = progress.badCount > 0,
             badCount = progress.badCount,
-            onExportZip = { onExportZip(null) },
+            onExportZip = { preflightOnlyIds = true to null },
             onExportPdf = onExportPdf,
             onDismiss = { showExport = false }
+        )
+    }
+
+    preflightOnlyIds?.let { (_, onlyIds) ->
+        val report = remember(onlyIds, allStudents, uiState.checks) { onBuildPreflight(onlyIds) }
+        ExportPreflightDialog(
+            title = "${cls.name} · ZIP dışa aktarma kontrolü",
+            report = report,
+            onConfirm = {
+                onExportZip(onlyIds)
+                selectedIds = emptySet()
+            },
+            onDismiss = { preflightOnlyIds = null }
         )
     }
 

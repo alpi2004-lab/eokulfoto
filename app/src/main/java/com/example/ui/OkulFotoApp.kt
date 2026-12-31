@@ -33,6 +33,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.example.ui.components.ExcelImportPreviewDialog
 import com.example.ui.components.GuideSheet
 import com.example.ui.screens.CaptureScreen
 import com.example.ui.screens.ClassDetailScreen
@@ -41,6 +42,7 @@ import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.ImportScreen
 import com.example.ui.screens.LockScreen
 import com.example.ui.screens.MissingScreen
+import com.example.ui.screens.ReportScreen
 import com.example.ui.screens.ReviewScreen
 import com.example.ui.screens.SettingsScreen
 
@@ -127,9 +129,26 @@ fun OkulFotoApp(viewModel: OkulFotoViewModel) {
                         },
                         onDeleteClasses = { ids -> viewModel.deleteClasses(ids) },
                         onOpenMissing = { navController.navigate("missing") },
+                        onOpenReports = { navController.navigate("reports") },
                         onOpenSettings = { navController.navigate("settings") },
+                        onImportExcelUri = { uri -> viewModel.parseExcelImport(uri, targetClassId = null) },
+                        onBuildPreflight = { ids -> viewModel.getPreflightReport(ids) },
                         onExportZip = { ids, label -> viewModel.exportZip(ids, label) },
                         onExportPdf = { ids, label -> viewModel.exportPdf(ids, label) }
+                    )
+                }
+
+                composable("reports") {
+                    ReportScreen(
+                        uiState = uiState,
+                        onBack = { navController.popBackStack() },
+                        onOpenClass = { cid -> navController.navigate("class/$cid") },
+                        onCaptureStudent = { cid, sid ->
+                            navController.navigate("capture/$cid?studentId=$sid&chain=false&back=reports")
+                        },
+                        onRecropStudent = { sid -> viewModel.openRecrop(sid, returnRoute = "reports") },
+                        onExportXlsx = { viewModel.exportStatusReportXlsx() },
+                        onExportPdf = { viewModel.exportSummaryReportPdf() }
                     )
                 }
 
@@ -155,6 +174,7 @@ fun OkulFotoApp(viewModel: OkulFotoViewModel) {
                             },
                             onRecropStudent = { sid -> viewModel.openRecrop(sid, returnRoute = "class") },
                             onBatchImportUris = { uris -> viewModel.startBatchImport(cls.id, uris) },
+                            onImportExcelUri = { uri -> viewModel.parseExcelImport(uri, targetClassId = cls.id) },
                             onOpenReview = { navController.navigate("review/${cls.id}") },
                             onRenameClass = { viewModel.renameClass(cls.id, it) },
                             onUpdateSize = { viewModel.updateClassSize(cls.id, it) },
@@ -164,10 +184,15 @@ fun OkulFotoApp(viewModel: OkulFotoViewModel) {
                                     navController.popBackStack("home", inclusive = false)
                                 }
                             },
+                            onAddStudent = { no, name -> viewModel.addSingleStudent(cls.id, no, name) },
                             onEditStudent = { sid, no, name -> viewModel.updateStudentDetails(sid, no, name) },
+                            onBulkMoveStudents = { ids, dest -> viewModel.bulkMoveStudents(ids, dest) },
+                            onBulkSetRoster = { ids, roster -> viewModel.bulkSetRoster(ids, roster) },
+                            onBulkDeleteStudents = { ids -> viewModel.bulkDeleteStudents(ids) },
                             onClearFlags = { viewModel.clearWarningFlags(it) },
                             onDeletePhoto = { viewModel.deleteStudentPhoto(it) },
                             onDeleteRecord = { viewModel.deleteMissingRosterEntry(it) },
+                            onBuildPreflight = { onlyIds -> viewModel.getPreflightReport(listOf(cls.id), onlyIds) },
                             onExportZip = { onlyIds ->
                                 val label = if (onlyIds != null) {
                                     "${viewModel.exportLabelForClass(cls)}-secili-${onlyIds.size}"
@@ -257,21 +282,27 @@ fun OkulFotoApp(viewModel: OkulFotoViewModel) {
                             cls = cls,
                             targetStudent = sid?.let { uiState.studentById(it) },
                             onBack = { navController.popBackStack() },
-                            onCapturedBitmap = { bmp, autoSave ->
+                            onCapturedBitmap = { bmp, autoSave, activeSid ->
                                 viewModel.openEditorFromBitmap(
                                     bitmap = bmp,
                                     classId = cid,
-                                    studentId = sid,
+                                    studentId = activeSid ?: sid,
                                     chainMissing = chain,
                                     returnRoute = back,
                                     autoSaveIfGood = autoSave
                                 )
                             },
-                            onPickedUri = { uri ->
+                            onQuickSaveBitmap = { bmp, activeSid, onSaved ->
+                                viewModel.saveDirectFromCapture(bmp, cid, activeSid) { saved ->
+                                    if (!bmp.isRecycled) bmp.recycle()
+                                    onSaved(saved)
+                                }
+                            },
+                            onPickedUri = { uri, activeSid ->
                                 viewModel.openEditorFromUri(
                                     uri = uri,
                                     classId = cid,
-                                    studentId = sid,
+                                    studentId = activeSid ?: sid,
                                     chainMissing = chain,
                                     returnRoute = back
                                 )
@@ -339,6 +370,7 @@ fun OkulFotoApp(viewModel: OkulFotoViewModel) {
                         onCleanOriginals = { viewModel.cleanDeliveredOriginals() },
                         onExportBackup = { withOrig -> viewModel.exportBackup(withOrig) },
                         onRestoreBackup = { uri, replace -> viewModel.restoreBackup(uri, replace) },
+                        onRestoreLocalBackup = { file, replace -> viewModel.restoreLocalBackup(file, replace) },
                         onWipeAll = { viewModel.wipeAllData() }
                     )
                 }
@@ -384,6 +416,17 @@ fun OkulFotoApp(viewModel: OkulFotoViewModel) {
                 showFirstRunGuide = false
                 viewModel.markGuideSeen()
             }
+        )
+    }
+
+    uiState.excelPreview?.let { preview ->
+        val fallbackId = uiState.excelTargetClassId
+        val fallbackName = fallbackId?.let { uiState.classById(it)?.name }
+        ExcelImportPreviewDialog(
+            preview = preview,
+            targetClassName = fallbackName,
+            onConfirm = { viewModel.confirmExcelImport(fallbackId) },
+            onDismiss = { viewModel.dismissExcelPreview() }
         )
     }
 }

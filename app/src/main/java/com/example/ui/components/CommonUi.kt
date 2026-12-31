@@ -79,7 +79,14 @@ import com.example.data.ClassProgress
 import com.example.data.PhotoCheckResult
 import com.example.data.PhotoStatus
 import com.example.data.StudentEntity
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.filled.History
+import com.example.data.PhotoHistoryEntity
+import com.example.domain.ExcelImportPreview
+import com.example.domain.ExportPreflightReport
 import com.example.domain.SizeParseResult
+import com.example.domain.formatDateShort
 import com.example.domain.formatMb
 import com.example.domain.formatStatSummary
 import com.example.domain.parseClassSize
@@ -593,13 +600,15 @@ fun StudentOptionsSheet(
     onClearFlags: () -> Unit,
     onDeletePhoto: () -> Unit,
     onDeleteRecord: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    historyEntries: List<PhotoHistoryEntity> = emptyList()
 ) {
     val sc = OkulFotoThemeTokens.status
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .navigationBarsPadding()
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 24.dp),
@@ -731,6 +740,53 @@ fun StudentOptionsSheet(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text("Kaydı sil")
+                }
+            }
+            if (historyEntries.isNotEmpty()) {
+                HorizontalDivider(modifier = Modifier.padding(top = 4.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        Icons.Filled.History,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        "Değişiklik geçmişi (${historyEntries.size})",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                historyEntries.take(6).forEach { entry ->
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(10.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(entry.action, style = MaterialTheme.typography.labelLarge)
+                                Text(
+                                    formatDateShort(entry.timestamp),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            val kb = String.format(com.example.domain.TurkishLocale.TR, "%.1f KB", entry.sizeBytes / 1024.0)
+                            Text(
+                                "${entry.width}×${entry.height} px · $kb" +
+                                    if (entry.note.isNotBlank()) " · ${entry.note}" else "",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -1003,12 +1059,15 @@ fun EditStudentDialog(
     title: String = "Öğrenci bilgileri",
     confirmLabel: String = "Kaydet",
     helperText: String? = null,
+    existingPhotoNumbers: Set<String> = emptySet(),
     onConfirm: (no: String, name: String) -> Unit,
     onDismiss: () -> Unit
 ) {
     var no by remember { mutableStateOf(initialNo) }
     var name by remember { mutableStateOf(initialName) }
     var error by remember { mutableStateOf<String?>(null) }
+    val sc = OkulFotoThemeTokens.status
+    val willOverwrite = no.trim().isNotEmpty() && no.trim() in existingPhotoNumbers
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -1032,6 +1091,20 @@ fun EditStudentDialog(
                     ),
                     modifier = Modifier.fillMaxWidth().testTag("student_number_input")
                 )
+                if (willOverwrite) {
+                    Surface(
+                        color = sc.warnBg,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            "Dikkat: No ${no.trim()} için zaten bir fotoğraf kayıtlı. Kaydederseniz mevcut fotoğraf yenilenecek (geçmişe eklenecek).",
+                            color = sc.warn,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(10.dp)
+                        )
+                    }
+                }
                 OutlinedTextField(
                     value = name,
                     onValueChange = { if (it.length <= 60) name = it },
@@ -1054,11 +1127,215 @@ fun EditStudentDialog(
                     onConfirm(no.trim(), name.trim())
                     onDismiss()
                 },
+                colors = if (willOverwrite) ButtonDefaults.buttonColors(containerColor = sc.warn)
+                else ButtonDefaults.buttonColors(),
                 modifier = Modifier.testTag("student_number_confirm_btn")
-            ) { Text(confirmLabel) }
+            ) { Text(if (willOverwrite) "Üzerine yaz" else confirmLabel) }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
+        }
+    )
+}
+
+@Composable
+fun AddStudentDialog(
+    numericOnly: Boolean,
+    onAdd: (no: String, name: String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    EditStudentDialog(
+        initialNo = "",
+        initialName = "",
+        numericOnly = numericOnly,
+        title = "Yeni öğrenci ekle",
+        confirmLabel = "Ekle",
+        helperText = "Öğrenci sınıf listesine eklenir ve eksik fotoğraf takibinde görünür.",
+        onConfirm = onAdd,
+        onDismiss = onDismiss
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ExcelImportPreviewDialog(
+    preview: ExcelImportPreview,
+    targetClassName: String?,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val sc = OkulFotoThemeTokens.status
+    val uniqueClasses = remember(preview) {
+        preview.rows.mapNotNull { it.className?.trim()?.takeIf(String::isNotEmpty) }.distinct()
+    }
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text("Excel / CSV İçe Aktarım Önizlemesi", style = MaterialTheme.typography.titleLarge)
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Biçim: ${preview.detectedFormat}", style = MaterialTheme.typography.labelLarge)
+                    Text("Bulunan öğrenci satırı: ${preview.rows.size}", style = MaterialTheme.typography.bodyMedium)
+                    if (preview.skippedInvalid > 0) {
+                        Text(
+                            "${preview.skippedInvalid} geçersiz/eksik satır atlandı",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = sc.warn
+                        )
+                    }
+                    Text(
+                        if (uniqueClasses.isNotEmpty()) "Sınıflar: ${uniqueClasses.take(8).joinToString(", ")}"
+                        else "Hedef sınıf: ${targetClassName ?: "Belirtilmedi"}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            Text("İlk kayıtlar:", style = MaterialTheme.typography.labelLarge)
+            preview.rows.take(6).forEach { row ->
+                Text(
+                    "• ${row.className ?: targetClassName.orEmpty()}  ·  No ${row.studentNo}" +
+                        if (row.fullName.isNotBlank()) " · ${row.fullName}" else "",
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            if (preview.rows.size > 6) {
+                Text(
+                    "… ve ${preview.rows.size - 6} öğrenci daha",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                OutlinedButton(onClick = onDismiss, modifier = Modifier.weight(1f)) {
+                    Text("İptal")
+                }
+                Button(
+                    onClick = onConfirm,
+                    modifier = Modifier.weight(1f).testTag("excel_import_confirm_btn")
+                ) {
+                    Text("İçe aktar")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun BulkMoveClassDialog(
+    classes: List<ClassEntity>,
+    currentClassId: String,
+    selectedCount: Int,
+    onMoveTo: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val destinations = classes.filter { it.id != currentClassId }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("$selectedCount öğrenciyi taşı") },
+        text = {
+            if (destinations.isEmpty()) {
+                Text("Taşınabilecek başka sınıf bulunmuyor. Önce yeni bir sınıf ekleyin.")
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Hedef sınıfı seçin. Çakışan öğrenci numaraları güvenliğiniz için atlanır.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    destinations.forEach { cls ->
+                        OutlinedButton(
+                            onClick = {
+                                onMoveTo(cls.id)
+                                onDismiss()
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(cls.name)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("İptal") }
+        }
+    )
+}
+
+@Composable
+fun ExportPreflightDialog(
+    title: String,
+    report: ExportPreflightReport,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val sc = OkulFotoThemeTokens.status
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    "Dışa aktarma öncesi kontrol özeti:",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Kapsanan sınıf: ${report.classCount}", style = MaterialTheme.typography.bodyMedium)
+                        Text("ZIP'e eklenecek fotoğraf: ${report.readyPhotoCount}", fontWeight = FontWeight.Bold, color = sc.ok)
+                        Text("Eksik öğrenci: ${report.missingCount}", style = MaterialTheme.typography.bodySmall)
+                        if (report.badCount > 0) {
+                            Text(
+                                "Kurallara uymayan / uyarılı: ${report.badCount}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = sc.warn
+                            )
+                        }
+                    }
+                }
+                Text(
+                    "ZIP oluşturulduktan sonra tüm dosyaların bütünlüğü (CRC/okunabilirlik) otomatik doğrulanır.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    onConfirm()
+                    onDismiss()
+                },
+                enabled = report.readyPhotoCount > 0,
+                modifier = Modifier.testTag("preflight_confirm_btn")
+            ) {
+                Text("ZIP oluştur ve doğrula")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Vazgeç") }
         }
     )
 }

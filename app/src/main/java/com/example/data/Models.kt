@@ -6,7 +6,7 @@ import androidx.room.Index
 import androidx.room.PrimaryKey
 import org.json.JSONObject
 
-const val APP_VERSION = "4.0.0"
+const val APP_VERSION = "4.1.0"
 
 enum class BgMode(val key: String, val label: String) {
     NONE("none", "Orijinal"),
@@ -56,7 +56,9 @@ data class AppRules(
     val showTips: Boolean = true,
     val defaultSharpness: Int = 60,
     val defaultPortrait: Int = 0,
-    val defaultBg: BgMode = BgMode.NONE
+    val defaultBg: BgMode = BgMode.NONE,
+    val autoBackup: Boolean = true,
+    val serialAdvance: Boolean = true
 ) {
     val aspectRatio: Float
         get() = if (height > 0) width.toFloat() / height.toFloat() else 133f / 171f
@@ -102,12 +104,50 @@ data class StudentEntity(
     val photoHeight: Int = 0,
     val photoSizeBytes: Long = 0L,
     val flagsCsv: String = "",
-    val editParamsJson: String? = null
+    val editParamsJson: String? = null,
+    val retakeCount: Int = 0,
+    val lastStatus: String = "MISSING"
 ) {
     val flags: List<String>
         get() = if (flagsCsv.isBlank()) emptyList()
         else flagsCsv.split("|").map { it.trim() }.filter { it.isNotEmpty() }
 }
+
+@Entity(
+    tableName = "photo_history",
+    foreignKeys = [
+        ForeignKey(
+            entity = StudentEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["studentId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ],
+    indices = [Index(value = ["studentId"])]
+)
+data class PhotoHistoryEntity(
+    @PrimaryKey val id: String,
+    val studentId: String,
+    val timestamp: Long,
+    val action: String,
+    val width: Int,
+    val height: Int,
+    val sizeBytes: Long,
+    val note: String = ""
+)
+
+@Entity(
+    tableName = "shooting_logs",
+    indices = [Index(value = ["dateKey"]), Index(value = ["classId"])]
+)
+data class ShootingLogEntity(
+    @PrimaryKey val id: String,
+    val dateKey: String,
+    val timestamp: Long,
+    val studentId: String,
+    val classId: String,
+    val isRetake: Boolean
+)
 
 data class FaceBoxNorm(
     val left: Float,

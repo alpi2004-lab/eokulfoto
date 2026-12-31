@@ -39,6 +39,21 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
 
+data class QualityCheckItem(
+    val id: String,
+    val label: String,
+    val passed: Boolean,
+    val detail: String
+)
+
+data class QualityReport(
+    val items: List<QualityCheckItem>
+) {
+    val passedCount: Int get() = items.count { it.passed }
+    val allPassed: Boolean get() = items.all { it.passed }
+    val warnings: List<QualityCheckItem> get() = items.filter { !it.passed }
+}
+
 data class DetectedFaceInfo(
     val count: Int,
     val box: RectF,
@@ -52,7 +67,8 @@ data class FaceAnalysisResult(
     val initialParams: EditParams,
     val flags: List<String>,
     val hintMessage: String,
-    val isBlurry: Boolean
+    val isBlurry: Boolean,
+    val qualityReport: QualityReport
 )
 
 data class ProcessedPhoto(
@@ -294,11 +310,8 @@ object ImageEngine {
         }
 
         val sharpScore = computeSharpness(src, detected?.box)
-        val blurry = sharpScore < SHARP_MIN
-        if (blurry) {
-            flags.add("Bulanık")
-            notes.add("Görüntü bulanık görünüyor; tekrar çekmeniz önerilir.")
-        }
+        val lightMetrics = measureLightingAndBacklight(src, detected?.box)
+        val bgUniformity = measureBackgroundUniformity(src)
 
         val params = EditParams(
             cx = cx,
@@ -316,8 +329,34 @@ object ImageEngine {
         )
 
         val rc = computeCropRect(src.width, src.height, ar, params)
+        val report = evaluateQuality(
+            srcWidth = src.width,
+            srcHeight = src.height,
+            cropHeightPx = rc.cropH,
+            detected = detected,
+            sharpnessScore = sharpScore,
+            faceMeanLum = lightMetrics.faceMean,
+            borderMeanLum = lightMetrics.borderMean,
+            bgUniformityRatio = bgUniformity,
+            rules = rules
+        )
+
+        val blurry = sharpScore < SHARP_MIN
+        if (blurry && !flags.contains("Bulanık")) {
+            flags.add("Bulanık")
+            notes.add("Görüntü bulanık görünüyor; tekrar çekmeniz önerilir.")
+        }
+        val lightingIssue = report.items.firstOrNull { it.id == "lighting" && !it.passed }
+        if (lightingIssue != null && !flags.contains("Aydınlatma")) {
+            flags.add("Aydınlatma")
+            notes.add(lightingIssue.detail)
+        }
         if (rc.cropH < rules.height * 1.5f) {
             notes.add("Çözünürlük düşük; daha yakından çekin.")
+        }
+        val orientIssue = report.items.firstOrNull { it.id == "orientation" && !it.passed }
+        if (orientIssue != null) {
+            notes.add(orientIssue.detail)
         }
 
         return FaceAnalysisResult(
@@ -329,8 +368,210 @@ object ImageEngine {
             ),
             flags = flags,
             hintMessage = notes.joinToString(" "),
-            isBlurry = blurry || flags.isNotEmpty()
+            isBlurry = blurry || flags.isNotEmpty(),
+            qualityReport = report
         )
+    }
+
+    data class LightingMetrics(val faceMean: Float, val borderMean: Float)
+
+    private fun measureLightingAndBacklight(src: Bitmap, faceBox: RectF?): LightingMetrics {
+        val sw = src.width
+        val sh = src.height
+        val target = 64
+        val small = Bitmap.createScaledBitmap(src, target, target, true)
+        val px = IntArray(target * target)
+        small.getPixels(px, 0, target, 0, 0, target, target)
+        small.recycle()
+
+        fun lumOf(c: Int): Float = 0.299f * Color.red(c) + 0.587f * Color.green(c) + 0.114f * Color.blue(c)
+
+        val bx0 = ((faceBox?.left ?: (sw * 0.28f)) / sw * target).toInt().coerceIn(0, target - 1)
+        val by0 = ((faceBox?.top ?: (sh * 0.20f)) / sh * target).toInt().coerceIn(0, target - 1)
+        val bx1 = ((faceBox?.right ?: (sw * 0.72f)) / sw * target).toInt().coerceIn(bx0 + 1, target)
+        val by1 = ((faceBox?.bottom ?: (sh * 0.72f)) / sh * target).toInt().coerceIn(by0 + 1, target)
+
+        var fSum = 0.0; var fN = 0
+        var bSum = 0.0; var bN = 0
+        for (y in 0 until target) {
+            for (x in 0 until target) {
+                val l = lumOf(px[y * target + x])
+                if (x in bx0 until bx1 && y in by0 until by1) {
+                    fSum += l; fN++
+                } else if (x < 6 || x >= target - 6 || y < 6) {
+                    bSum += l; bN++
+                }
+            }
+        }
+        val faceMean = if (fN > 0) (fSum / fN).toFloat() else 128f
+        val borderMean = if (bN > 0) (bSum / bN).toFloat() else faceMean
+        return LightingMetrics(faceMean, borderMean)
+    }
+
+    private fun measureBackgroundUniformity(src: Bitmap): Float {
+        val target = 48
+        val small = Bitmap.createScaledBitmap(src, target, target, true)
+        val px = IntArray(target * target)
+        small.getPixels(px, 0, target, 0, 0, target, target)
+        small.recycle()
+
+        val lums = ArrayList<Float>()
+        for (y in 0 until (target * 0.55f).toInt()) {
+            for (x in 0 until target) {
+                if (y < 4 || x < 4 || x >= target - 4) {
+                    val c = px[y * target + x]
+                    lums.add(0.299f * Color.red(c) + 0.587f * Color.green(c) + 0.114f * Color.blue(c))
+                }
+            }
+        }
+        if (lums.size < 16) return 1f
+        val sorted = lums.toFloatArray().also { it.sort() }
+        val med = sorted[sorted.size / 2]
+        val close = lums.count { abs(it - med) < 28f }
+        return close.toFloat() / lums.size.toFloat()
+    }
+
+    fun evaluateQuality(
+        srcWidth: Int,
+        srcHeight: Int,
+        cropHeightPx: Float,
+        detected: DetectedFaceInfo?,
+        sharpnessScore: Double,
+        faceMeanLum: Float,
+        borderMeanLum: Float,
+        bgUniformityRatio: Float,
+        rules: AppRules
+    ): QualityReport {
+        val items = mutableListOf<QualityCheckItem>()
+
+        // 1. Yüz kadrajda
+        val facePresent = detected != null && detected.count == 1
+        items.add(
+            QualityCheckItem(
+                id = "face_present",
+                label = "Yüz kadrajda",
+                passed = facePresent,
+                detail = when {
+                    detected == null -> "Yüz tespit edilemedi; öğrenciyi doğrudan kameraya çevirin."
+                    detected.count > 1 -> "Karede ${detected.count} yüz var; yalnızca 1 öğrenci olmalı."
+                    else -> "Tek yüz başarıyla algılandı."
+                }
+            )
+        )
+
+        // 2. Yüz görünürlüğü (göz açıklığı ve açı)
+        val eyeOk = detected?.minEyeOpenProb?.let { it >= 0.25f } ?: true
+        val yawOk = detected?.headYawDegrees?.let { abs(it) <= 22f } ?: true
+        val visibilityOk = detected != null && eyeOk && yawOk
+        items.add(
+            QualityCheckItem(
+                id = "face_visibility",
+                label = "Yüz görünürlüğü",
+                passed = visibilityOk,
+                detail = when {
+                    detected == null -> "Yüz görünürlüğü ölçülemedi."
+                    !eyeOk -> "Gözler kapalı veya yarı kapalı görünüyor."
+                    !yawOk -> "Yüz yana dönük; kameraya düz bakın."
+                    else -> "Gözler açık ve baş yönü uygun."
+                }
+            )
+        )
+
+        // 3. Bulanıklık
+        val sharpOk = sharpnessScore >= SHARP_MIN
+        items.add(
+            QualityCheckItem(
+                id = "sharpness",
+                label = "Netlik",
+                passed = sharpOk,
+                detail = if (sharpOk) "Netlik yeterli (skor ${sharpnessScore.roundToInt()})."
+                else "Görüntü bulanık (skor ${sharpnessScore.roundToInt()}); yeniden çekin."
+            )
+        )
+
+        // 4. Aydınlatma ve ters ışık
+        val tooDark = faceMeanLum < 68f
+        val tooBright = faceMeanLum > 225f
+        val backlit = (borderMeanLum - faceMeanLum) > 58f
+        val lightOk = !tooDark && !tooBright && !backlit
+        items.add(
+            QualityCheckItem(
+                id = "lighting",
+                label = "Aydınlatma",
+                passed = lightOk,
+                detail = when {
+                    tooDark -> "Yüz çok karanlık; ışık kaynağına dönün."
+                    tooBright -> "Aşırı parlak/patlama var; ışığı yumuşatın."
+                    backlit -> "Ters ışık tespit edildi; pencereyi arkadan almayın."
+                    else -> "Işık dengesi uygun."
+                }
+            )
+        )
+
+        // 5. Çözünürlük
+        val minRequiredH = rules.height * 1.5f
+        val resOk = cropHeightPx >= minRequiredH && srcWidth >= rules.width && srcHeight >= rules.height
+        items.add(
+            QualityCheckItem(
+                id = "resolution",
+                label = "Çözünürlük",
+                passed = resOk,
+                detail = if (resOk) "${srcWidth}×${srcHeight} px (hedef ${rules.width}×${rules.height} için yeterli)."
+                else "Çözünürlük düşük; öğrenciye biraz daha yaklaşın."
+            )
+        )
+
+        // 6. Arka plan uygunluğu
+        val bgOk = bgUniformityRatio >= 0.55f
+        items.add(
+            QualityCheckItem(
+                id = "background",
+                label = "Arka plan",
+                passed = bgOk,
+                detail = if (bgOk) "Arka plan yeterince sade ve homojen."
+                else "Arka plan karışık; düz renkli duvar önünde çekim yapın."
+            )
+        )
+
+        // 7. Dikey / yatay yön uyumu
+        val targetPortrait = rules.height >= rules.width
+        val srcPortrait = srcHeight >= srcWidth
+        val orientOk = targetPortrait == srcPortrait
+        items.add(
+            QualityCheckItem(
+                id = "orientation",
+                label = "Yön uyumu",
+                passed = orientOk,
+                detail = if (orientOk) {
+                    if (targetPortrait) "Dikey çekim hedef oranla uyumlu." else "Yatay çekim hedef oranla uyumlu."
+                } else {
+                    if (targetPortrait) "Yatay çekilmiş; dikey hedef için kırpma veya döndürme gerekir."
+                    else "Dikey çekilmiş; yatay hedef için döndürme gerekir."
+                }
+            )
+        )
+
+        // 8. Yüzün kadrajda konumu
+        val posOk = if (detected != null && srcWidth > 0 && srcHeight > 0) {
+            val fcx = detected.box.centerX() / srcWidth.toFloat()
+            val fcy = detected.box.centerY() / srcHeight.toFloat()
+            val fRatio = detected.box.height() / srcHeight.toFloat()
+            fcx in 0.22f..0.78f && fcy in 0.16f..0.78f && fRatio >= 0.14f
+        } else false
+        items.add(
+            QualityCheckItem(
+                id = "positioning",
+                label = "Yüz konumu",
+                passed = posOk,
+                detail = when {
+                    detected == null -> "Yüz kadrajda hizalanamadı."
+                    !posOk -> "Yüz kenara yakın veya uzak; otomatik kırpma ile ortalayın."
+                    else -> "Yüz kadraj içinde dengeli konumda."
+                }
+            )
+        )
+
+        return QualityReport(items)
     }
 
     private fun formatDeg(d: Float): String {

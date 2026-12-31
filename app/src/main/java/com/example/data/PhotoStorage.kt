@@ -7,6 +7,7 @@ class PhotoStorage(context: Context) {
     private val photosDir = File(context.filesDir, "photos").apply { mkdirs() }
     private val originalsDir = File(context.filesDir, "originals").apply { mkdirs() }
     val exportsDir = File(context.cacheDir, "exports").apply { mkdirs() }
+    val backupsDir = File(context.filesDir, "backups").apply { mkdirs() }
 
     fun photoFile(studentId: String): File = File(photosDir, "$studentId.jpg")
     fun originalFile(studentId: String): File = File(originalsDir, "$studentId.jpg")
@@ -52,12 +53,28 @@ class PhotoStorage(context: Context) {
     fun totalUsedBytes(): Long {
         val p = photosDir.listFiles()?.sumOf { it.length() } ?: 0L
         val o = originalsDir.listFiles()?.sumOf { it.length() } ?: 0L
-        return p + o
+        val b = backupsDir.listFiles()?.sumOf { it.length() } ?: 0L
+        return p + o + b
+    }
+
+    fun listAutoBackups(): List<File> {
+        backupsDir.mkdirs()
+        return backupsDir.listFiles()
+            ?.filter { it.isFile && it.extension.equals("zip", ignoreCase = true) }
+            ?.sortedByDescending { it.lastModified() }
+            ?: emptyList()
+    }
+
+    fun pruneAutoBackups(keepCount: Int = 3) {
+        val files = listAutoBackups()
+        if (files.size > keepCount) {
+            files.drop(keepCount).forEach { it.delete() }
+        }
     }
 
     fun cleanExportCache() {
         exportsDir.listFiles()?.forEach { file ->
-            if (file.extension.lowercase() in setOf("zip", "pdf")) {
+            if (file.extension.lowercase() in setOf("zip", "pdf", "xlsx", "csv")) {
                 file.delete()
             }
         }
@@ -66,6 +83,7 @@ class PhotoStorage(context: Context) {
     fun wipeAll() {
         photosDir.listFiles()?.forEach { it.delete() }
         originalsDir.listFiles()?.forEach { it.delete() }
+        backupsDir.listFiles()?.forEach { it.delete() }
         cleanExportCache()
     }
 }

@@ -1,9 +1,16 @@
 package com.example.ui.screens
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -11,7 +18,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -23,7 +29,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Archive
+import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.HourglassEmpty
+import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.ReportProblem
+import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -46,18 +59,25 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.APP_VERSION
-import com.example.data.ClassEntity
+import com.example.data.PhotoStatus
+import com.example.domain.ExportPreflightReport
 import com.example.domain.computeClassProgress
 import com.example.ui.MainUiState
 import com.example.ui.components.AddClassDialog
 import com.example.ui.components.ClassCard
 import com.example.ui.components.ConfirmDialog
+import com.example.ui.components.ExportPreflightDialog
 import com.example.ui.components.ExportSheet
 import com.example.ui.components.OkulLogo
 import com.example.ui.components.SelectionActionBar
@@ -73,7 +93,10 @@ fun HomeScreen(
     onCreateClass: (name: String, size: Int, roster: String) -> Unit,
     onDeleteClasses: (Set<String>) -> Unit,
     onOpenMissing: () -> Unit,
+    onOpenReports: () -> Unit,
     onOpenSettings: () -> Unit,
+    onImportExcelUri: (Uri) -> Unit,
+    onBuildPreflight: (List<String>) -> ExportPreflightReport,
     onExportZip: (List<String>, String) -> Unit,
     onExportPdf: (List<String>, String) -> Unit
 ) {
@@ -81,8 +104,15 @@ fun HomeScreen(
     var showAddClass by remember { mutableStateOf(false) }
     var selectedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var exportTarget by remember { mutableStateOf<Pair<List<String>, String>?>(null) }
+    var preflightTarget by remember { mutableStateOf<Pair<List<String>, String>?>(null) }
     var confirmDeleteIds by remember { mutableStateOf<Set<String>?>(null) }
     val selectionMode = selectedIds.isNotEmpty()
+
+    val excelPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) onImportExcelUri(uri)
+    }
 
     Scaffold(
         topBar = {
@@ -108,6 +138,15 @@ fun HomeScreen(
                     }
                 },
                 actions = {
+                    IconButton(
+                        onClick = onOpenReports,
+                        modifier = Modifier.testTag("home_reports_icon_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.BarChart,
+                            contentDescription = "Raporlama Merkezi"
+                        )
+                    }
                     IconButton(
                         onClick = onOpenSettings,
                         modifier = Modifier.testTag("home_settings_btn")
@@ -154,34 +193,37 @@ fun HomeScreen(
             }
         }
     ) { innerPadding ->
-        Box(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
             contentAlignment = Alignment.TopCenter
         ) {
+            val isWide = maxWidth >= 600.dp
+            val maxContentWidth = if (isWide) 960.dp else 640.dp
+
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
-                    .widthIn(max = 640.dp),
+                    .widthIn(max = maxContentWidth),
                 contentPadding = PaddingValues(
                     start = 16.dp,
                     end = 16.dp,
                     top = 8.dp,
                     bottom = if (selectionMode) 24.dp else 96.dp
                 ),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 if (uiState.classes.isEmpty()) {
                     item {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(top = 12.dp),
+                                .padding(top = 8.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             Surface(
-                                shape = RoundedCornerShape(18.dp),
+                                shape = RoundedCornerShape(20.dp),
                                 modifier = Modifier.fillMaxWidth(),
                                 tonalElevation = 2.dp
                             ) {
@@ -196,28 +238,54 @@ fun HomeScreen(
                                                 )
                                             )
                                         )
-                                        .padding(20.dp)
+                                        .padding(22.dp)
                                 ) {
-                                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                         Text(
-                                            "Hoş geldiniz",
-                                            style = MaterialTheme.typography.headlineMedium,
+                                            "Profesyonel E-Okul Fotoğraf Yönetimi",
+                                            style = MaterialTheme.typography.headlineSmall,
+                                            fontWeight = FontWeight.Bold,
                                             color = MaterialTheme.colorScheme.onPrimary
                                         )
                                         Text(
-                                            "e-Okul için öğrenci fotoğraflarını birkaç adımda çevrimdışı hazırlayın.",
+                                            "Çevrimdışı, hızlı seri çekim, 8 noktalı kalite kontrolü, Excel aktarımı ve doğrulanmış ZIP çıktısı.",
                                             style = MaterialTheme.typography.bodyMedium,
-                                            color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.9f)
+                                            color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.92f)
                                         )
+                                        Spacer(Modifier.height(4.dp))
+                                        OutlinedButton(
+                                            onClick = {
+                                                excelPicker.launch(
+                                                    arrayOf(
+                                                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                                                        "text/csv",
+                                                        "text/comma-separated-values",
+                                                        "application/octet-stream"
+                                                    )
+                                                )
+                                            },
+                                            colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(
+                                                contentColor = MaterialTheme.colorScheme.onPrimary
+                                            ),
+                                            border = androidx.compose.foundation.BorderStroke(
+                                                1.dp,
+                                                MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.65f)
+                                            ),
+                                            modifier = Modifier.testTag("home_empty_excel_btn")
+                                        ) {
+                                            Icon(Icons.Filled.UploadFile, contentDescription = null, modifier = Modifier.size(18.dp))
+                                            Spacer(Modifier.width(8.dp))
+                                            Text("Excel / CSV ile sınıf yükle")
+                                        }
                                     }
                                 }
                             }
 
                             val steps = listOf(
-                                "Sınıf oluşturun" to "Her sınıf ZIP içinde ayrı bir klasör olur.",
-                                "Fotoğrafı çekin" to "Yüzü oval içine alın, uygulama e-Okul ölçüsüne getirsin.",
-                                "Numarayı girin" to "Dosya öğrenci numarasıyla kaydedilir (1234.jpg).",
-                                "ZIP veya PDF aktarın" to "Sınıf klasörleriyle e-Okul'a yüklemeye hazır."
+                                "Sınıf oluşturun veya Excel yükleyin" to "Her sınıf ZIP içinde ayrı bir klasör olur.",
+                                "Seri fotoğraf çekin" to "Yüzü oval içine alın, otomatik öğrenci değiştirme ile hızla ilerleyin.",
+                                "8 noktalı kalite kontrolü" to "Yüz, göz, netlik, ışık, çözünürlük, arka plan ve yön otomatik incelenir.",
+                                "Doğrulanmış ZIP / Excel / PDF alın" to "Tüm dosyalar CRC bütünlük kontrolüyle hazırlanır."
                             )
                             steps.forEachIndexed { idx, (title, desc) ->
                                 Surface(
@@ -260,92 +328,150 @@ fun HomeScreen(
                         }
                     }
                 } else {
-                    // Summary hero metrics bar
+                    // Hero Dashboard Progress Card
                     item {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            SummaryStatTile(
-                                label = "Fotoğraf",
-                                value = "${uiState.totalPhotos}",
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.weight(1f)
-                            )
-                            SummaryStatTile(
-                                label = "Sınıf",
-                                value = "${uiState.classes.size}",
-                                color = MaterialTheme.colorScheme.secondary,
-                                modifier = Modifier.weight(1f)
-                            )
-                            SummaryStatTile(
-                                label = "Eksik/Hata",
-                                value = "${uiState.totalIssueCount}",
-                                color = if (uiState.totalIssueCount > 0) sc.warn else sc.ok,
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
+                        DashboardHeroCard(
+                            uiState = uiState,
+                            isWide = isWide,
+                            okColor = sc.ok,
+                            warnColor = sc.warn,
+                            badColor = sc.bad
+                        )
                     }
 
-                    // Quick action buttons when data exists
+                    // Action Buttons Row
                     item {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            if (uiState.totalIssueCount > 0) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
                                 OutlinedButton(
-                                    onClick = onOpenMissing,
-                                    modifier = Modifier.weight(1f).testTag("home_missing_btn")
+                                    onClick = onOpenReports,
+                                    modifier = Modifier.weight(1f).testTag("home_reports_btn")
                                 ) {
-                                    Icon(Icons.Filled.ReportProblem, contentDescription = null, modifier = Modifier.size(16.dp), tint = sc.warn)
+                                    Icon(Icons.Filled.BarChart, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(6.dp))
-                                    Text("Eksik / hatalı (${uiState.totalIssueCount})", maxLines = 1)
+                                    Text("Raporlar", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                                OutlinedButton(
+                                    onClick = {
+                                        excelPicker.launch(
+                                            arrayOf(
+                                                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                                                "text/csv",
+                                                "text/comma-separated-values",
+                                                "application/octet-stream"
+                                            )
+                                        )
+                                    },
+                                    modifier = Modifier.weight(1f).testTag("home_excel_import_btn")
+                                ) {
+                                    Icon(Icons.Filled.UploadFile, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Excel yükle", maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }
-                            if (uiState.totalPhotos > 0) {
-                                Button(
-                                    onClick = {
-                                        exportTarget = uiState.classes.map { it.id } to "ogrenci-fotograflari"
-                                    },
-                                    modifier = Modifier.weight(1f).testTag("home_export_all_btn")
-                                ) {
-                                    Icon(Icons.Filled.Archive, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(6.dp))
-                                    Text("Tümünü aktar", maxLines = 1)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                if (uiState.totalIssueCount > 0) {
+                                    OutlinedButton(
+                                        onClick = onOpenMissing,
+                                        modifier = Modifier.weight(1f).testTag("home_missing_btn")
+                                    ) {
+                                        Icon(Icons.Filled.ReportProblem, contentDescription = null, modifier = Modifier.size(16.dp), tint = sc.warn)
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("Eksik/Hatalı (${uiState.totalIssueCount})", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                }
+                                if (uiState.totalPhotos > 0) {
+                                    Button(
+                                        onClick = {
+                                            exportTarget = uiState.classes.map { it.id } to "ogrenci-fotograflari"
+                                        },
+                                        modifier = Modifier.weight(1f).testTag("home_export_all_btn")
+                                    ) {
+                                        Icon(Icons.Filled.Archive, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("Tümünü aktar", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
                                 }
                             }
                         }
                     }
 
-                    items(uiState.classes, key = { it.id }) { cls ->
-                        val progress = computeClassProgress(
-                            cls = cls,
-                            students = uiState.studentsFor(cls.id),
-                            checks = uiState.checks
-                        )
-                        val selected = cls.id in selectedIds
-                        ClassCard(
-                            cls = cls,
-                            progress = progress,
-                            selectionMode = selectionMode,
-                            selected = selected,
-                            onClick = {
-                                if (selectionMode) {
-                                    selectedIds = if (selected) selectedIds - cls.id else selectedIds + cls.id
-                                } else {
-                                    onOpenClass(cls.id)
+                    item {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                "Sınıflar (${uiState.classes.size})",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                "${uiState.completedClassCount} tamamlandı · ${uiState.activeClassCount} devam ediyor",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    if (isWide) {
+                        val rows = uiState.classes.chunked(2)
+                        items(rows, key = { pair -> pair.joinToString("-") { it.id } }) { rowPair ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                for (cls in rowPair) {
+                                    val progress = computeClassProgress(cls, uiState.studentsFor(cls.id), uiState.checks)
+                                    val selected = cls.id in selectedIds
+                                    ClassCard(
+                                        cls = cls,
+                                        progress = progress,
+                                        selectionMode = selectionMode,
+                                        selected = selected,
+                                        onClick = {
+                                            if (selectionMode) selectedIds = if (selected) selectedIds - cls.id else selectedIds + cls.id
+                                            else onOpenClass(cls.id)
+                                        },
+                                        onLongClick = {
+                                            selectedIds = if (selected) selectedIds - cls.id else selectedIds + cls.id
+                                        },
+                                        modifier = Modifier.weight(1f)
+                                    )
                                 }
-                            },
-                            onLongClick = {
-                                selectedIds = if (selected) selectedIds - cls.id else selectedIds + cls.id
+                                if (rowPair.size == 1) Spacer(Modifier.weight(1f))
                             }
-                        )
+                        }
+                    } else {
+                        items(uiState.classes, key = { it.id }) { cls ->
+                            val progress = computeClassProgress(cls, uiState.studentsFor(cls.id), uiState.checks)
+                            val selected = cls.id in selectedIds
+                            ClassCard(
+                                cls = cls,
+                                progress = progress,
+                                selectionMode = selectionMode,
+                                selected = selected,
+                                onClick = {
+                                    if (selectionMode) selectedIds = if (selected) selectedIds - cls.id else selectedIds + cls.id
+                                    else onOpenClass(cls.id)
+                                },
+                                onLongClick = {
+                                    selectedIds = if (selected) selectedIds - cls.id else selectedIds + cls.id
+                                }
+                            )
+                        }
                     }
 
                     item {
                         TipText(
-                            text = "Birden fazla sınıf seçmek için bir sınıfa basılı tutun.",
+                            text = "Birden fazla sınıf seçip toplu dışa aktarmak veya silmek için bir sınıfa basılı tutun.",
                             show = uiState.rules.showTips
                         )
                     }
@@ -363,20 +489,32 @@ fun HomeScreen(
 
     exportTarget?.let { (ids, label) ->
         val badCount = uiState.students.count {
-            it.classId in ids && it.hasPhoto && uiState.statusOf(it) == com.example.data.PhotoStatus.BAD
+            it.classId in ids && it.hasPhoto && uiState.statusOf(it) == PhotoStatus.BAD
         }
         ExportSheet(
             hasBadPhotos = badCount > 0,
             badCount = badCount,
             onExportZip = {
-                onExportZip(ids, label)
-                selectedIds = emptySet()
+                preflightTarget = ids to label
             },
             onExportPdf = {
                 onExportPdf(ids, label)
                 selectedIds = emptySet()
             },
             onDismiss = { exportTarget = null }
+        )
+    }
+
+    preflightTarget?.let { (ids, label) ->
+        val report = remember(ids, uiState.students, uiState.checks) { onBuildPreflight(ids) }
+        ExportPreflightDialog(
+            title = "ZIP dışa aktarma kontrolü",
+            report = report,
+            onConfirm = {
+                onExportZip(ids, label)
+                selectedIds = emptySet()
+            },
+            onDismiss = { preflightTarget = null }
         )
     }
 
@@ -398,33 +536,168 @@ fun HomeScreen(
 }
 
 @Composable
-private fun SummaryStatTile(
+private fun DashboardHeroCard(
+    uiState: MainUiState,
+    isWide: Boolean,
+    okColor: Color,
+    warnColor: Color,
+    badColor: Color
+) {
+    val pct = uiState.completionPercent
+    val sweepTarget = (pct / 100f).coerceIn(0f, 1f) * 360f
+    val animatedSweep by animateFloatAsState(
+        targetValue = sweepTarget,
+        animationSpec = tween(durationMillis = 600),
+        label = "progress_ring"
+    )
+    val trackColor = MaterialTheme.colorScheme.surfaceVariant
+    val primaryColor = MaterialTheme.colorScheme.primary
+
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surface,
+        tonalElevation = 1.dp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(20.dp))
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                Box(
+                    modifier = Modifier.size(84.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val stroke = Stroke(width = 9.dp.toPx(), cap = StrokeCap.Round)
+                        drawArc(
+                            color = trackColor,
+                            startAngle = 0f,
+                            sweepAngle = 360f,
+                            useCenter = false,
+                            style = stroke
+                        )
+                        drawArc(
+                            color = primaryColor,
+                            startAngle = -90f,
+                            sweepAngle = animatedSweep,
+                            useCenter = false,
+                            style = stroke
+                        )
+                    }
+                    Text(
+                        text = "%$pct",
+                        fontFamily = JetBrainsMono,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = primaryColor
+                    )
+                }
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = "Çekim İlerlemesi",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "${uiState.totalPhotos} / ${uiState.totalExpectedStudents} öğrenci fotoğrafı hazır",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        StatusDotText(color = okColor, label = "${uiState.completedClassCount} sınıf tamam")
+                        StatusDotText(color = warnColor, label = "${uiState.activeClassCount} devam")
+                    }
+                }
+            }
+
+            if (isWide) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    DashboardKpiTile("Toplam öğrenci", "${uiState.totalExpectedStudents}", Icons.Filled.Groups, MaterialTheme.colorScheme.secondary, Modifier.weight(1f))
+                    DashboardKpiTile("Çekilen", "${uiState.totalPhotos}", Icons.Filled.PhotoCamera, okColor, Modifier.weight(1f))
+                    DashboardKpiTile("Eksik", "${uiState.totalMissingAll}", Icons.Filled.HourglassEmpty, warnColor, Modifier.weight(1f))
+                    DashboardKpiTile("Hatalı", "${uiState.totalBad}", Icons.Filled.ErrorOutline, if (uiState.totalBad > 0) badColor else okColor, Modifier.weight(1f))
+                }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    DashboardKpiTile("Toplam öğrenci", "${uiState.totalExpectedStudents}", Icons.Filled.Groups, MaterialTheme.colorScheme.secondary, Modifier.weight(1f))
+                    DashboardKpiTile("Çekilen", "${uiState.totalPhotos}", Icons.Filled.PhotoCamera, okColor, Modifier.weight(1f))
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    DashboardKpiTile("Eksik", "${uiState.totalMissingAll}", Icons.Filled.HourglassEmpty, warnColor, Modifier.weight(1f))
+                    DashboardKpiTile("Hatalı", "${uiState.totalBad}", Icons.Filled.ErrorOutline, if (uiState.totalBad > 0) badColor else okColor, Modifier.weight(1f))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatusDotText(color: Color, label: String) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(color))
+        Text(text = label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun DashboardKpiTile(
     label: String,
     value: String,
-    color: androidx.compose.ui.graphics.Color,
+    icon: ImageVector,
+    tint: Color,
     modifier: Modifier = Modifier
 ) {
     Surface(
-        modifier = modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(14.dp)),
+        modifier = modifier,
         shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surface
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
     ) {
-        Column(
+        Row(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Text(
-                text = value,
-                fontFamily = JetBrainsMono,
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                color = color
-            )
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(tint.copy(alpha = 0.14f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
+            }
+            Column {
+                Text(
+                    text = value,
+                    fontFamily = JetBrainsMono,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
     }
 }

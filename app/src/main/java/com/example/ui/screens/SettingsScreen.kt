@@ -90,6 +90,7 @@ fun SettingsScreen(
     onCleanOriginals: () -> Unit,
     onExportBackup: (includeOriginals: Boolean) -> Unit,
     onRestoreBackup: (android.net.Uri, replaceAll: Boolean) -> Unit,
+    onRestoreLocalBackup: (java.io.File, replaceAll: Boolean) -> Unit,
     onWipeAll: () -> Unit
 ) {
     val rules = uiState.rules
@@ -139,8 +140,8 @@ fun SettingsScreen(
                 // e-Okul Photo Rules
                 item {
                     SettingsCard(
-                        title = "e-Okul fotoğraf ayarları",
-                        subtitle = "Varsayılan: 133×171 px, 20–150 KB, JPEG. Değerleri değiştirdiğinizde tüm fotoğraflar yeniden denetlenir."
+                        title = "e-Okul fotoğraf ayarları (yapılandırılabilir)",
+                        subtitle = "Varsayılan örnek değerler: 133×171 px, 20–150 KB, JPEG. Güncel resmî gereksinimleri e-Okul yükleme ekranından doğrulayarak gerekirse buradan güncelleyin. Değişiklikte tüm fotoğraflar yeniden denetlenir."
                     ) {
                         PhotoPreset.ALL.forEach { preset ->
                             val active = rules.width == preset.width && rules.height == preset.height &&
@@ -291,6 +292,12 @@ fun SettingsScreen(
                             onCheckedChange = { on -> onUpdateRules { it.copy(includeMissingCsv = on) } }
                         )
                         ToggleRow(
+                            title = "Seri çekimde otomatik ilerle",
+                            subtitle = "Onayladığınızda otomatik olarak bir sonraki eksik öğrenciye geçer.",
+                            checked = rules.serialAdvance,
+                            onCheckedChange = { on -> onUpdateRules { it.copy(serialAdvance = on) } }
+                        )
+                        ToggleRow(
                             title = "Kullanım ipuçlarını göster",
                             checked = rules.showTips,
                             onCheckedChange = { on -> onUpdateRules { it.copy(showTips = on) } }
@@ -352,6 +359,35 @@ fun SettingsScreen(
                             uiState.lastBackupMillis?.let { formatDateShort(it) } ?: "henüz yok"
                         }"
                     ) {
+                        ToggleRow(
+                            title = "Otomatik yerel yedekleme",
+                            subtitle = "Önemli değişikliklerden sonra cihaz içinde son 3 otomatik yedeği saklar (internet kullanılmaz).",
+                            checked = rules.autoBackup,
+                            onCheckedChange = { on -> onUpdateRules { it.copy(autoBackup = on) } }
+                        )
+                        if (uiState.autoBackups.isNotEmpty()) {
+                            Text(
+                                "Otomatik yedekler (${uiState.autoBackups.size})",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            uiState.autoBackups.forEach { file ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        "${formatDateShort(file.lastModified())} · ${formatMb(file.length())}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    TextButton(onClick = { onRestoreLocalBackup(file, false) }) {
+                                        Text("Birleştir")
+                                    }
+                                }
+                            }
+                        }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Button(
                                 onClick = { showBackupSheet = true },
